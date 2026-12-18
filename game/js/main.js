@@ -1,0 +1,674 @@
+// Lanternfall controller: screens, duel interaction, campaign/draft/endless
+// modes, keyboard play, and seeded screenshot states (?shot=table|title|win|loss).
+
+import { CARDS, CARD_BY_ID, SUITS, STARTER_DECK } from './cards.js';
+import { RIVALS, CAMPAIGN, RELICS } from './rivals.js';
+import {
+  makeRng, shuffle, buildDeck, newGame, playCard, attack, endTurn,
+  aiTakeTurn, canPlay, targetKind, legalAttackTargets,
+} from './engine.js';
+import { cardHtml, creatureHtml, cardBackHtml, heroHtml, lanternTrackHtml, keywordHelpHtml, suitIcon } from './ui.js';
+import { sfx, setMuted, isMuted } from './audio.js';
+
+const app = document.getElementById('app');
+const fx = document.getElementById('fx-layer');
+const params = new URLSearchParams(location.search);
+const rng = makeRng(Number(params.get('seed')) || (Date.now() % 2147483647));
+
+const G = {
+  screen: 'title',
+  duel: null,          // {state, rival, mode, place, streak}
+  selectedHand: -1,
+  selectedAttacker: -1,
+  busy: false,
+  campaign: loadCampaign(),
+  draft: null,
+  collectionSuit: 'all',
+  pick: null,          // {kind:'relic'|'card', options:[...]}
+  lastResult: null,
+};
+
+function loadCampaign() {
+  try {
+    const raw = localStorage.getItem('lanternfall-campaign-v1');
+    if (raw) return JSON.parse(raw);
+  } catch { /* fresh start */ }
+  return { node: 0, deck: [...STARTER_DECK], relics: [], wins: 0 };
+}
+function saveCampaign() {
+  try { localStorage.setItem('lanternfall-campaign-v1', JSON.stringify(G.campaign)); } catch { /* private mode */ }
+}
+function hooksFromRelics(relicIds) {
+  const hooks = {};
+  for (const id of relicIds) {
+    const relic = RELICS.find((r) => r.id === id);
+    if (!relic) continue;
+    for (const [k, v] of Object.entries(relic.hook)) {
+      hooks[k] = k === 'flareAt' ? v : (hooks[k] || 0) + v;
+    }
+  }
+  return hooks;
+}
+
+// ---------- fx ----------
+function floatText(anchorEl, text, cls = '') {
+  if (!anchorEl) return;
+  const r = anchorEl.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = `float-num ${cls}`;
+  el.textContent = text;
+  el.style.left = `${r.left + r.width / 2 - 20}px`;
+  el.style.top = `${r.top - 6}px`;
+  fx.appendChild(el);
+  setTimeout(() => el.remove(), 1150);
+}
+function flareFlash() {
+  const el = document.createElement('div');
+  el.className = 'flare-flash';
+  fx.appendChild(el);
+  setTimeout(() => el.remove(), 950);
+  sfx.flare();
+}
+function confetti() {
+  const colors = ['#f2c14e', '#e4572e', '#2ec4b6', '#8b5cf6', '#57cc7a'];
+  for (let i = 0; i < 70; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti';
+    el.style.left = `${rng() * 100}vw`;
+    el.style.background = colors[i % colors.length];
+    el.style.animationDuration = `${1.8 + rng() * 1.6}s`;
+    el.style.animationDelay = `${rng() * 0.7}s`;
+    fx.appendChild(el);
+    setTimeout(() => el.remove(), 4200);
+  }
+}
+
+// ---------- duel setup ----------
+function startDuel({ rival, mode, playerDeck, relics = [], bonusHp = 0, place = '', streak = 0 }) {
+  const state = newGame({
+    rng,
+    playerDeck,
+    rivalDeck: buildDeck(rival.suits, rng),
+    rivalHp: rival.hp + bonusHp,
+    hooks: hooksFromRelics(relics),
+  });
+  G.duel = { state, rival, mode, place, streak, relics, playerDeck };
+  G.selectedHand = -1;
+  G.selectedAttacker = -1;
+  G.screen = 'duel';
+  sfx.draw();
+  render();
+}
+
+function duelFinished() {
+  const { state, mode, rival } = G.duel;
+  const won = state.winner === 0;
+  G.lastResult = {
+    won, mode, rival,
+    turns: state.turn, flares: state.stats.flares,
+    damage: state.stats.damageDealt[0], cards: state.cardsPlayed[0],
+    hpLeft: Math.max(0, state.players[0].hp),
+  };
+  if (won) { sfx.win(); confetti(); } else sfx.lose();
+  if (mode === 'campaign' && won && !G.duel.counted) {
+    G.duel.counted = true;
+    G.campaign.node = Math.min(G.campaign.node + 1, CAMPAIGN.length);
+    G.campaign.wins += 1;
+    saveCampaign();
+  }
+  G.screen = 'end';
+  render();
+}
+
+function afterAction(before) {
+  const { state } = G.duel;
+  render();
+  const foeEl = document.querySelector('[data-hero="foe"]');
+  const meEl = document.querySelector('[data-hero="me"]');
+  if (state.players[1].hp < before.foeHp) floatText(foeEl, `-${before.foeHp - state.players[1].hp}`);
+  if (state.players[0].hp < before.meHp) floatText(meEl, `-${before.meHp - state.players[0].hp}`);
+  if (state.stats.flares > before.flares) flareFlash();
+  if (state.winner !== null) {
+    G.busy = true;
+    setTimeout(() => { G.busy = false; duelFinished(); }, 1100);
+  }
+}
+function snapshot() {
+  const s = G.duel.state;
+  return { foeHp: s.players[1].hp, meHp: s.players[0].hp, flares: s.stats.flares };
+}
+
+// ---------- duel interaction ----------
+function onHandCard(index) {
+  const { state } = G.duel;
+  if (G.busy || state.active !== 0 || state.winner !== null) return;
+  if (!canPlay(state, 0, index)) { sfx.error(); return; }
+  const card = CARD_BY_ID[state.players[0].hand[index]];
+  G.selectedAttacker = -1;
+  if (targetKind(card) === 'none') {
+    const before = snapshot();
+    const res = playCard(state, 0, index, null);
+    if (res.ok) { sfx.spell(); if (res.flared) sfx.lantern(6); else sfx.lantern(state.lanterns); }
+    G.selectedHand = -1;
+    afterAction(before);
+  } else {
+    G.selectedHand = G.selectedHand === index ? -1 : index;
+    sfx.click();
+    render();
+  }
+}
+
+function onLane(side, lane) {
+  const { state } = G.duel;
+  if (G.busy || state.active !== 0 || state.winner !== null) return;
+  // Playing a selected card into / at this lane.
+  if (G.selectedHand >= 0) {
+    const card = CARD_BY_ID[state.players[0].hand[G.selectedHand]];
+    const kind = targetKind(card);
+    const before = snapshot();
+    let res = null;
+    if (kind === 'lane' && side === 0 && !state.players[0].lanes[lane]) {
+      res = playCard(state, 0, G.selectedHand, lane);
+    } else if ((kind === 'enemyCreature' && side === 1 && state.players[1].lanes[lane])
+      || (kind === 'ownCreature' && side === 0 && state.players[0].lanes[lane])
+      || (kind === 'any' && state.players[side].lanes[lane])) {
+      res = playCard(state, 0, G.selectedHand, { side, lane });
+    }
+    if (res && res.ok) {
+      sfx.play();
+      if (!res.flared) sfx.lantern(state.lanterns);
+      G.selectedHand = -1;
+      afterAction(before);
+    } else sfx.error();
+    return;
+  }
+  // Selecting / using an attacker.
+  if (side === 0) {
+    const c = state.players[0].lanes[lane];
+    if (c && c.ready && c.atk > 0) {
+      G.selectedAttacker = G.selectedAttacker === lane ? -1 : lane;
+      sfx.click();
+      render();
+    }
+    return;
+  }
+  if (G.selectedAttacker >= 0) {
+    const before = snapshot();
+    const res = attack(state, 0, G.selectedAttacker, { side: 1, lane });
+    if (res.ok) { sfx.attack(); G.selectedAttacker = -1; afterAction(before); }
+    else sfx.error();
+  }
+}
+
+function onHero(side) {
+  const { state } = G.duel;
+  if (G.busy || state.active !== 0 || state.winner !== null) return;
+  const before = snapshot();
+  if (G.selectedHand >= 0) {
+    const card = CARD_BY_ID[state.players[0].hand[G.selectedHand]];
+    if (targetKind(card) === 'any') {
+      const res = playCard(state, 0, G.selectedHand, { side, hero: true });
+      if (res.ok) { sfx.spell(); G.selectedHand = -1; afterAction(before); return; }
+    }
+    sfx.error();
+    return;
+  }
+  if (side === 1 && G.selectedAttacker >= 0) {
+    const res = attack(state, 0, G.selectedAttacker, { side: 1, hero: true });
+    if (res.ok) { sfx.attack(); G.selectedAttacker = -1; afterAction(before); }
+    else sfx.error();
+  }
+}
+
+function onEndTurn() {
+  const { state, rival } = G.duel;
+  if (G.busy || state.active !== 0 || state.winner !== null) return;
+  G.selectedHand = -1;
+  G.selectedAttacker = -1;
+  endTurn(state);
+  G.busy = true;
+  render();
+  setTimeout(() => {
+    const before = snapshot();
+    const events = aiTakeTurn(state, 1, rival, rng);
+    if (events.some((e) => e.flared)) { /* flare fx in afterAction */ }
+    if (state.winner === null) endTurn(state);
+    G.busy = false;
+    sfx.draw();
+    afterAction(before);
+  }, 750);
+}
+
+// ---------- screens ----------
+function titleScreen() {
+  const fanIds = ['ember-10', 'glass-9', 'star-11', 'thorn-10', 'bone-10', 'tide-10'];
+  const fan = fanIds.map((id, i) =>
+    `<div style="transform:rotate(${(i - 2.5) * 7}deg) translateY(${Math.abs(i - 2.5) * 9}px)">${cardHtml(CARD_BY_ID[id], { small: true })}</div>`).join('');
+  return `<div class="screen">
+    <h1 class="logo">✦ LANTERNFALL ✦</h1>
+    <p class="governance">Every card either duelist plays lights one <b>shared lantern</b> —
+      the <b>sixth lantern flares the table</b> for 1 damage to every creature.
+      So the last cheap card is a weapon, and playing into a flare is a gift.</p>
+    <div class="count-chips">
+      <div class="chip">72 <span>cards</span></div>
+      <div class="chip">6 <span>suits</span></div>
+      <div class="chip">3 <span>lanes</span></div>
+      <div class="chip">8 <span>rivals</span></div>
+      <div class="chip">12 <span>campaign duels</span></div>
+      <div class="chip">18 <span>relics</span></div>
+      <div class="chip">4 <span>modes</span></div>
+    </div>
+    <div class="mode-grid">
+      <button class="mode-card" data-action="campaign"><span class="big">🗺️</span><h3>Campaign</h3>
+        <p>Climb the 12-duel road to the Final Lantern. Win relics and cards; your deck grows with you. ${G.campaign.node > 0 ? `Progress: duel ${Math.min(G.campaign.node + 1, 12)}/12.` : ''}</p></button>
+      <button class="mode-card" data-action="quick"><span class="big">⚔️</span><h3>Quick Duel</h3>
+        <p>Pick any of the 8 lantern-keepers and duel now with the 24-card starter deck.</p></button>
+      <button class="mode-card" data-action="draft"><span class="big">🃏</span><h3>Draft</h3>
+        <p>Draft 18 cards, one pick of three at a time, then climb a 5-duel ladder.</p></button>
+      <button class="mode-card" data-action="endless"><span class="big">♾️</span><h3>Endless Ladder</h3>
+        <p>Keep winning and the keepers keep getting stronger. How long is your streak?</p></button>
+    </div>
+    <div class="menu-row">
+      <button class="btn ghost" data-action="collection">Card Collection (72)</button>
+      <button class="btn ghost" data-action="help">How to Play</button>
+      <button class="btn ghost" data-action="mute">${isMuted() ? '🔇 Sound Off' : '🔊 Sound On'}</button>
+    </div>
+    <div class="title-fan">${fan}</div>
+  </div>`;
+}
+
+function helpScreen() {
+  return `<div class="screen"><div class="panel">
+    <h2>How to Play</h2>
+    <p>Reduce the rival keeper from their life total to <b>0</b> before they do the same to you.
+    You gain 1 energy each turn (up to 9) and draw a card. Click a card in hand, then click a
+    glowing lane or target. Click a ready creature (green glow), then click what it attacks.
+    A <b>Guard</b> creature must be attacked before anything behind it.</p>
+    <ul>
+      <li><b>The lantern rule:</b> every card played lights a shared lantern. At six, the table
+      <b>flares</b>: every creature takes 1 damage and the lanterns go dark. Time your cheap
+      cards to flare a fragile enemy board — or hold them so you do not flare your own.</li>
+      <li>Creatures cannot attack the turn they are played unless they have <b>Swift</b>.</li>
+      <li>Keys: <kbd>1</kbd>–<kbd>9</kbd> select a card, <kbd>Enter</kbd> end turn, <kbd>Esc</kbd> cancel.</li>
+    </ul>
+    <div class="kw-grid">${keywordHelpHtml()}</div>
+    <div class="menu-row"><button class="btn" data-action="title">Back</button></div>
+  </div></div>`;
+}
+
+function rivalsScreen() {
+  const cards = RIVALS.map((r, i) => `
+    <button class="mode-card" data-action="duel-rival" data-i="${i}">
+      <span class="big" style="color:${r.hue}">✦</span>
+      <h3>${r.name}</h3>
+      <p><i>${r.title}</i><br>♥ ${r.hp} · ${r.suits.map((s) => SUITS[s].name).join(' + ')}<br>“${r.taunt}”</p>
+    </button>`).join('');
+  return `<div class="screen">
+    <h1 class="logo" style="font-size:52px">Choose Your Keeper</h1>
+    <p class="governance">Eight rivals, eight temperaments. The later keepers read the lanterns better.</p>
+    <div class="mode-grid">${cards}</div>
+    <div class="menu-row"><button class="btn ghost" data-action="title">Back</button></div>
+  </div>`;
+}
+
+function campaignScreen() {
+  const c = G.campaign;
+  const nodes = CAMPAIGN.map((node, i) => {
+    const cls = i < c.node ? 'done' : i === c.node ? 'current' : '';
+    const icon = i < c.node ? '✓' : i === CAMPAIGN.length - 1 ? '✦' : '🕯️';
+    return `${i ? '<div class="road-link"></div>' : ''}<div class="node ${cls}" title="${node.place} — ${RIVALS[node.rival].name}">${icon}<small>${i + 1}</small></div>`;
+  }).join('');
+  const done = c.node >= CAMPAIGN.length;
+  const next = done ? null : CAMPAIGN[c.node];
+  const rival = next ? RIVALS[next.rival] : null;
+  const relics = c.relics.map((id) => `<span class="relic-tag">✦ ${RELICS.find((r) => r.id === id).name}</span>`).join(' ');
+  return `<div class="screen">
+    <h1 class="logo" style="font-size:52px">The Lantern Road</h1>
+    <p class="governance">12 duels, 3 acts, one final lantern. ${done ? 'You have lit them all.' : `Next: <b>${next.place}</b> — ${rival.name}, ${rival.title} (♥ ${rival.hp + next.bonusHp}).`}</p>
+    <div class="road">${nodes}</div>
+    <p class="hint">Deck: ${c.deck.length} cards · Relics: ${c.relics.length}/18 · Duels won: ${c.wins}</p>
+    <div class="relic-row" style="justify-content:center;margin-top:8px">${relics || '<span class="hint">No relics yet — win a duel to claim one.</span>'}</div>
+    <div class="menu-row">
+      ${done ? '' : `<button class="btn" data-action="campaign-duel">Duel ${c.node + 1}: ${next.place}</button>`}
+      <button class="btn ghost" data-action="campaign-reset">Restart Campaign</button>
+      <button class="btn ghost" data-action="title">Back</button>
+    </div>
+  </div>`;
+}
+
+function draftScreen() {
+  const d = G.draft;
+  const picks = d.options.map((id) =>
+    cardHtml(CARD_BY_ID[id], { data: `data-action="draft-pick" data-id="${id}"` })).join('');
+  const suitCounts = {};
+  for (const id of d.picked) suitCounts[CARD_BY_ID[id].suit] = (suitCounts[CARD_BY_ID[id].suit] || 0) + 1;
+  const summary = Object.entries(suitCounts).map(([s, n]) => `${SUITS[s].name} ×${n}`).join(' · ') || 'nothing yet';
+  return `<div class="screen">
+    <h1 class="logo" style="font-size:52px">Draft — Pick ${d.picked.length + 1} of 18</h1>
+    <p class="governance">Take one card. Then climb a 5-duel ladder with what you built. Drafted so far: <b>${summary}</b></p>
+    <div class="pick-row">${picks}</div>
+    <div class="menu-row"><button class="btn ghost" data-action="title">Abandon Draft</button></div>
+  </div>`;
+}
+
+function pickScreen() {
+  const p = G.pick;
+  if (p.kind === 'relic') {
+    const options = p.options.map((id) => {
+      const r = RELICS.find((x) => x.id === id);
+      return `<button class="relic-pick" data-action="pick-relic" data-id="${id}">
+        <span class="icon">✦</span><h3>${r.name}</h3><p>${r.text}</p></button>`;
+    }).join('');
+    return `<div class="screen">
+      <h1 class="logo" style="font-size:52px">Claim a Relic</h1>
+      <p class="governance">One of 18 relics joins your campaign for good. Choose well.</p>
+      <div class="pick-row">${options}</div></div>`;
+  }
+  const options = p.options.map((id) =>
+    cardHtml(CARD_BY_ID[id], { data: `data-action="pick-card" data-id="${id}"` })).join('');
+  return `<div class="screen">
+    <h1 class="logo" style="font-size:52px">Add a Card</h1>
+    <p class="governance">One card joins your campaign deck (${G.campaign.deck.length} cards and growing).</p>
+    <div class="pick-row">${options}</div></div>`;
+}
+
+function collectionScreen() {
+  const suits = ['all', ...Object.keys(SUITS)];
+  const filters = suits.map((s) =>
+    `<button class="filter-btn ${G.collectionSuit === s ? 'on' : ''}" data-action="filter" data-suit="${s}">${s === 'all' ? 'All 72' : SUITS[s].name}</button>`).join('');
+  const cards = CARDS
+    .filter((c) => G.collectionSuit === 'all' || c.suit === G.collectionSuit)
+    .map((c) => cardHtml(c, { small: true })).join('');
+  return `<div class="screen" style="justify-content:flex-start">
+    <h1 class="logo" style="font-size:46px">The 72 Cards</h1>
+    <div class="filter-row" style="margin-top:12px">${filters}</div>
+    <div class="collection">${cards}</div>
+    <div class="menu-row"><button class="btn ghost" data-action="title">Back</button></div>
+  </div>`;
+}
+
+function duelScreen() {
+  const { state, rival, mode, place, streak, relics } = G.duel;
+  const me = state.players[0];
+  const foe = state.players[1];
+  const myTurn = state.active === 0 && state.winner === null && !G.busy;
+
+  const selectedCard = G.selectedHand >= 0 ? CARD_BY_ID[me.hand[G.selectedHand]] : null;
+  const selKind = selectedCard ? targetKind(selectedCard) : null;
+  const attackTargets = G.selectedAttacker >= 0 ? legalAttackTargets(state, 0) : [];
+
+  const laneCell = (side, lane) => {
+    const c = state.players[side].lanes[lane];
+    let cls = '';
+    if (selKind === 'lane' && side === 0 && !c) cls = 'lane-choice';
+    if (c && selKind === 'enemyCreature' && side === 1) cls = 'targetable';
+    if (c && selKind === 'ownCreature' && side === 0) cls = 'lane-choice';
+    if (c && selKind === 'any') cls = 'targetable';
+    if (c && side === 1 && attackTargets.some((t) => t.lane === lane)) cls = 'targetable';
+    if (c && side === 0 && myTurn && c.ready && c.atk > 0 && G.selectedHand < 0) cls += ' ready-glow';
+    if (c && side === 0 && G.selectedAttacker === lane) cls += ' selected';
+    const inner = c
+      ? creatureHtml(c, { cls, data: `data-action="lane" data-side="${side}" data-lane="${lane}"` })
+      : `<div class="slot ${cls}" data-action="lane" data-side="${side}" data-lane="${lane}">${selKind === 'lane' && side === 0 ? 'play here' : `lane ${lane + 1}`}</div>`;
+    return `<div class="lane-cell">${inner}</div>`;
+  };
+
+  const foeHeroCls = (selKind === 'any' || attackTargets.some((t) => t.hero)) ? 'targetable' : '';
+  const meHeroCls = selKind === 'any' ? 'targetable' : '';
+  const oppHand = foe.hand.map(() => cardBackHtml()).join('');
+  const hand = me.hand.map((id, i) => {
+    const card = CARD_BY_ID[id];
+    const playable = myTurn && canPlay(state, 0, i);
+    const cls = `${playable ? 'playable' : 'unplayable'} ${G.selectedHand === i ? 'selected' : ''}`;
+    return cardHtml(card, { cls, data: `data-action="hand" data-i="${i}"` });
+  }).join('');
+
+  const log = state.log.slice(-14).map((line) =>
+    `<div class="${line.startsWith('FLARE') ? 'flare-line' : ''}">${line}</div>`).join('');
+  const relicTags = (relics || []).map((id) =>
+    `<span class="relic-tag">✦ ${RELICS.find((r) => r.id === id).name}</span>`).join('');
+  const modeLabel = mode === 'campaign' ? `Campaign · ${place}`
+    : mode === 'draft' ? `Draft Ladder · Duel ${streak + 1}/5`
+    : mode === 'endless' ? `Endless Ladder · Streak ${streak}`
+    : 'Quick Duel';
+  const banner = state.winner !== null ? (state.winner === 0 ? 'Victory!' : 'Defeat')
+    : G.busy ? `${rival.name} is thinking…`
+    : myTurn ? 'Your turn' : 'Rival turn';
+  const hint = selectedCard
+    ? (selKind === 'lane' ? `Choose a lane for ${selectedCard.name}.`
+      : `Choose a target for ${selectedCard.name}. <kbd>Esc</kbd> cancels.`)
+    : G.selectedAttacker >= 0 ? 'Choose what it attacks. Guard creatures must be attacked first.'
+    : 'Click a card to play it. Click a glowing creature to attack. Every card lights a lantern.';
+
+  return `<div class="duel">
+    <div class="table">
+      <div class="hero-row">
+        ${heroHtml(foe, rival.name, rival.title, rival.hue, { cls: foeHeroCls, data: 'data-action="hero" data-side="1" data-hero="foe"', icon: '✦' })}
+        <div class="opp-hand">${oppHand}</div>
+      </div>
+      <div class="lanes">${[0, 1, 2].map((l) => laneCell(1, l)).join('')}</div>
+      ${lanternTrackHtml(state.lanterns, state.flareAt)}
+      <div class="lanes">${[0, 1, 2].map((l) => laneCell(0, l)).join('')}</div>
+      <div class="hero-row">
+        ${heroHtml(me, 'You, the Challenger', 'Keeper of your own light', '#f2c14e', { cls: meHeroCls, data: 'data-action="hero" data-side="0" data-hero="me"', icon: '🕯️' })}
+        <div class="deck-count" style="margin-left:auto">${modeLabel} · Turn ${state.turn}</div>
+      </div>
+      <div class="hand">${hand || '<div class="hint">Your hand is empty.</div>'}</div>
+    </div>
+    <aside class="side">
+      <div class="turn-banner">${banner}<span class="sub">“${rival.taunt}”</span></div>
+      <button class="btn" data-action="end-turn" ${myTurn ? '' : 'disabled'}>End Turn ⏎</button>
+      <div class="hint">${hint}</div>
+      ${relicTags ? `<h3>Relics</h3><div class="relic-row">${relicTags}</div>` : ''}
+      <h3>Duel Log</h3>
+      <div class="log">${log}</div>
+      <button class="btn ghost" data-action="concede">Concede</button>
+    </aside>
+  </div>`;
+}
+
+function endScreen() {
+  const r = G.lastResult;
+  const fan = ['ember-10', 'star-11', 'glass-9'].map((id) => cardHtml(CARD_BY_ID[id], { small: true })).join('');
+  let nextButtons = '';
+  if (r.mode === 'campaign') {
+    nextButtons = r.won
+      ? `<button class="btn" data-action="campaign-reward">Claim Your Reward</button>`
+      : `<button class="btn" data-action="campaign">Back to the Road</button>`;
+  } else if (r.mode === 'draft') {
+    nextButtons = r.won && G.duel.streak < 4
+      ? `<button class="btn" data-action="draft-next">Next Ladder Duel</button>`
+      : `<button class="btn" data-action="draft">Draft Again</button>`;
+  } else if (r.mode === 'endless') {
+    nextButtons = r.won
+      ? `<button class="btn" data-action="endless-next">Streak ${G.duel.streak + 1} — Keep Going</button>`
+      : `<button class="btn" data-action="endless">New Ladder</button>`;
+  } else {
+    nextButtons = `<button class="btn" data-action="quick">Duel Again</button>`;
+  }
+  return `<div class="screen end-screen">
+    <div class="end-title ${r.won ? 'win' : 'lose'}">${r.won ? '✦ VICTORY ✦' : 'THE LIGHT FADES'}</div>
+    <p class="governance">${r.won
+      ? `${r.rival.name} bows and steps aside. The road brightens.`
+      : `${r.rival.name} keeps the lantern — this time. Shuffle up and return.`}</p>
+    <div class="end-stats">
+      <div class="stat-box"><b>${r.turns}</b><span>turns</span></div>
+      <div class="stat-box"><b>${r.flares}</b><span>flares</span></div>
+      <div class="stat-box"><b>${r.damage}</b><span>damage dealt</span></div>
+      <div class="stat-box"><b>${r.cards}</b><span>cards played</span></div>
+      <div class="stat-box"><b>${r.hpLeft}</b><span>health left</span></div>
+    </div>
+    <div class="title-fan" style="height:150px">${fan}</div>
+    <div class="menu-row">${nextButtons}<button class="btn ghost" data-action="title">Title Screen</button></div>
+  </div>`;
+}
+
+function render() {
+  const screens = {
+    title: titleScreen, help: helpScreen, rivals: rivalsScreen,
+    campaign: campaignScreen, draft: draftScreen, pick: pickScreen,
+    collection: collectionScreen, duel: duelScreen, end: endScreen,
+  };
+  app.innerHTML = (screens[G.screen] || titleScreen)();
+  const log = app.querySelector('.log');
+  if (log) log.scrollTop = log.scrollHeight;
+}
+
+// ---------- mode flows ----------
+function startCampaignDuel() {
+  const node = CAMPAIGN[G.campaign.node];
+  startDuel({
+    rival: RIVALS[node.rival], mode: 'campaign', place: node.place,
+    playerDeck: G.campaign.deck, relics: G.campaign.relics, bonusHp: node.bonusHp,
+  });
+}
+function campaignReward() {
+  const unowned = RELICS.filter((r) => !G.campaign.relics.includes(r.id));
+  if (unowned.length && G.campaign.node < CAMPAIGN.length) {
+    G.pick = { kind: 'relic', options: shuffle(unowned, rng).slice(0, 3).map((r) => r.id) };
+  } else {
+    G.pick = { kind: 'card', options: shuffle(CARDS, rng).slice(0, 3).map((c) => c.id) };
+  }
+  G.screen = 'pick';
+  render();
+}
+function startDraft() {
+  G.draft = { picked: [], options: draftOptions() };
+  G.screen = 'draft';
+  render();
+}
+function draftOptions() {
+  return shuffle(CARDS.filter((c) => c.cost <= 7), rng).slice(0, 3).map((c) => c.id);
+}
+function draftLadderDuel(streak) {
+  const rival = { ...RIVALS[Math.min(streak + 2, RIVALS.length - 1)] };
+  const deck = [...G.draft.picked];
+  const fillers = shuffle(STARTER_DECK, rng);
+  while (deck.length < 24) deck.push(fillers[deck.length % fillers.length]);
+  startDuel({ rival, mode: 'draft', playerDeck: deck, streak, bonusHp: streak * 2 });
+}
+function endlessDuel(streak) {
+  const base = RIVALS[streak % RIVALS.length];
+  const rival = { ...base, hp: base.hp + Math.floor(streak / RIVALS.length) * 4 + streak, skill: Math.max(0.05, base.skill - streak * 0.02) };
+  startDuel({ rival, mode: 'endless', playerDeck: STARTER_DECK, streak });
+}
+
+// ---------- input ----------
+app.addEventListener('click', (event) => {
+  const el = event.target.closest('[data-action]');
+  if (!el) return;
+  const action = el.dataset.action;
+  const i = Number(el.dataset.i);
+  switch (action) {
+    case 'title': G.screen = 'title'; render(); break;
+    case 'help': G.screen = 'help'; render(); break;
+    case 'collection': G.screen = 'collection'; render(); break;
+    case 'filter': G.collectionSuit = el.dataset.suit; render(); break;
+    case 'mute': setMuted(!isMuted()); render(); break;
+    case 'campaign': G.screen = 'campaign'; render(); break;
+    case 'campaign-duel': startCampaignDuel(); break;
+    case 'campaign-reset':
+      G.campaign = { node: 0, deck: [...STARTER_DECK], relics: [], wins: 0 };
+      saveCampaign(); render(); break;
+    case 'campaign-reward': campaignReward(); break;
+    case 'pick-relic':
+      G.campaign.relics.push(el.dataset.id);
+      saveCampaign();
+      G.pick = { kind: 'card', options: shuffle(CARDS, rng).slice(0, 3).map((c) => c.id) };
+      render(); break;
+    case 'pick-card':
+      G.campaign.deck.push(el.dataset.id);
+      saveCampaign();
+      G.screen = 'campaign'; render(); break;
+    case 'quick': G.screen = 'rivals'; render(); break;
+    case 'duel-rival':
+      startDuel({ rival: RIVALS[i], mode: 'quick', playerDeck: STARTER_DECK }); break;
+    case 'draft': startDraft(); break;
+    case 'draft-pick': {
+      G.draft.picked.push(el.dataset.id);
+      sfx.play();
+      if (G.draft.picked.length >= 18) draftLadderDuel(0);
+      else { G.draft.options = draftOptions(); render(); }
+      break;
+    }
+    case 'draft-next': draftLadderDuel(G.duel.streak + 1); break;
+    case 'endless': endlessDuel(0); break;
+    case 'endless-next': endlessDuel(G.duel.streak + 1); break;
+    case 'hand': onHandCard(i); break;
+    case 'lane': onLane(Number(el.dataset.side), Number(el.dataset.lane)); break;
+    case 'hero': onHero(Number(el.dataset.side)); break;
+    case 'end-turn': onEndTurn(); break;
+    case 'concede':
+      if (G.duel && G.duel.state.winner === null) {
+        G.duel.state.winner = 1;
+        duelFinished();
+      }
+      break;
+    default: break;
+  }
+});
+
+document.addEventListener('keydown', (event) => {
+  if (G.screen !== 'duel') return;
+  if (event.key === 'Enter') onEndTurn();
+  else if (event.key === 'Escape') { G.selectedHand = -1; G.selectedAttacker = -1; render(); }
+  else if (/^[1-9]$/.test(event.key)) {
+    const idx = Number(event.key) - 1;
+    if (idx < G.duel.state.players[0].hand.length) onHandCard(idx);
+  }
+});
+
+// ---------- seeded screenshot states ----------
+// Real renders of the game's own screens with a seeded mid-duel position,
+// the same way the kit starter stages its shots.
+function stageShot(kind) {
+  if (kind === 'title') { G.screen = 'title'; render(); return; }
+  const rival = RIVALS[6];
+  startDuel({
+    rival, mode: 'campaign', place: 'Hall of Mirrors',
+    playerDeck: STARTER_DECK, relics: ['brass-key', 'hot-glass', 'prism-lens'],
+  });
+  const s = G.duel.state;
+  const put = (side, lane, id, hp, ready) => {
+    const card = CARD_BY_ID[id];
+    s.players[side].lanes[lane] = {
+      cardId: id, name: card.name, suit: card.suit, atk: card.atk,
+      hp, maxHp: card.hp, keywords: [...card.keywords], text: card.text,
+      ready, shieldUp: card.keywords.includes('shield'), frozen: 0, summonedThisTurn: false,
+    };
+  };
+  put(1, 0, 'glass-6', 5, true);    // Crystal Golem 5/7 shield
+  put(1, 1, 'thorn-10', 8, true);   // Elder Treant 7/10 guard
+  put(1, 2, 'star-5', 7, true);     // Nebula Whale 5/7
+  put(0, 0, 'ember-7', 5, true);    // Furnace Knight 6/5
+  put(0, 1, 'glass-2', 4, true);    // Mirror Knight 3/4 shield
+  put(0, 2, 'star-9', 4, true);     // Constellation Wolf 7/6 hurt
+  s.players[0].hp = 24; s.players[0].maxHp = 34; s.players[0].shield = 3;
+  s.players[1].hp = 17; s.players[1].maxHp = 36;
+  s.players[0].energy = 6; s.players[0].maxEnergy = 7;
+  s.players[1].energy = 0; s.players[1].maxEnergy = 7;
+  s.players[0].hand = ['ember-10', 'star-3', 'tide-4', 'thorn-5', 'bone-8', 'glass-3'];
+  s.players[1].hand = ['glass-0', 'thorn-1', 'star-2', 'bone-3', 'tide-2'];
+  s.lanterns = 5;
+  s.turn = 8;
+  s.log = [
+    'Isolde plays Crystal Golem (5/7) in lane 1.',
+    'You play Furnace Knight (6/5) in lane 1.',
+    'Constellation Wolf attacks Nebula Whale for 7.',
+    'Five lanterns lit — the next card flares the table!',
+  ];
+  if (kind === 'win' || kind === 'loss') {
+    s.winner = kind === 'win' ? 0 : 1;
+    G.lastResult = {
+      won: kind === 'win', mode: 'campaign', rival,
+      turns: 11, flares: 4, damage: 36, cards: 17,
+      hpLeft: kind === 'win' ? 14 : 0,
+    };
+    G.screen = 'end';
+  }
+  render();
+}
+
+const shot = params.get('shot');
+if (shot) stageShot(shot);
+else render();
