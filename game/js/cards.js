@@ -1,4 +1,4 @@
-// Lanternfall card pool: 72 original cards, 6 suits of 12.
+// Lanternfall card pool: 120 original cards, 6 suits of 20.
 // Tuple shape: [name, cost, attack, health, keywords, rulesText, effect]
 // attack/health are null for spells. effect is [kind, amount] for spells and
 // targeted battlecries; kinds are resolved in engine.js resolveEffect().
@@ -22,6 +22,9 @@ export const KEYWORDS = {
   echo:   'Echo — draw a card when played.',
   kindle: 'Kindle — gain 1 energy when played.',
   freeze: 'Freeze — the target cannot attack next turn.',
+  rally:  'Rally — gains +1 attack whenever the table flares.',
+  thorns: 'Thorns — deals 1 damage back to anything that attacks it.',
+  pierce: 'Pierce — excess damage when it destroys a creature hits the hero.',
 };
 
 const RAW = {
@@ -38,6 +41,14 @@ const RAW = {
     ['Soot Veil', 2, null, null, [], 'Your hero gains 5 shield. Draw a card.', ['veil', 5]],
     ['Cinder Phoenix', 7, 7, 7, ['swift', 'drain'], 'It remembers every fire.'],
     ['Bellows Giant', 8, 9, 9, ['splash'], 'The whole valley hears it breathe.'],
+    ['Ashfall Herald', 3, 3, 3, ['rally'], 'When the table flares, it only gets angrier.'],
+    ['Kindling Runner', 2, 2, 2, ['swift', 'kindle'], 'Runs errands for the fire.'],
+    ['Ignite the Row', 2, null, null, [], 'Light 2 lanterns. Draw a card.', ['igniteDraw', 2]],
+    ['Kilnback Brute', 5, 5, 7, ['thorns'], 'Hit it and learn about kilns.'],
+    ['Flare Lancer', 4, 5, 3, ['pierce'], 'Its lance does not stop at the first body.'],
+    ['Second Sunrise', 6, null, null, [], 'Give your creatures +2/+2.', ['buffAll', 2]],
+    ['Ember Confessor', 3, 2, 5, ['drain', 'echo'], 'It absolves. It also listens.'],
+    ['The Burning Census', 8, 8, 8, ['rally', 'splash'], 'It counts everyone. Then it burns the list.'],
   ],
   tide: [
     ['Puddle Sprite', 1, 1, 3, ['echo'], 'Mostly enthusiasm.'],
@@ -52,6 +63,14 @@ const RAW = {
     ['Undertow', 4, null, null, [], 'Deal 4 damage to a creature and freeze it.', ['dmgFreeze', 4]],
     ['Leviathan Calf', 7, 8, 8, [], 'Still growing. Still polite.'],
     ['The Ninth Wave', 8, null, null, [], 'Deal 4 damage to all enemy creatures. Draw 2.', ['wave', 4]],
+    ['Tidepool Oracle', 2, 1, 4, ['echo'], 'The pool shows one card ahead.'],
+    ['Snuff the Wick', 1, null, null, [], 'Snuff 2 lanterns. Draw a card.', ['snuff', 2]],
+    ['Breakwater Ox', 4, 3, 8, ['guard', 'thorns'], 'The sea breaks. It does not.'],
+    ['Riptide Duelist', 3, 4, 2, ['pierce'], 'Past you before you blink.'],
+    ['Lantern Jelly', 3, 2, 4, ['rally'], 'It glows brighter when the table burns.'],
+    ['Harbourmaster', 5, 4, 7, ['guard', 'echo'], 'Every ship. Every debt. Every lantern.'],
+    ['Maelstrom', 6, null, null, [], 'Deal 3 damage to all enemy creatures and freeze them.', ['waveFreeze', 3]],
+    ['Grandmother Current', 8, 7, 10, ['drain'], 'She has carried every drowned lantern home.'],
   ],
   thorn: [
     ['Seedling Scout', 1, 1, 2, ['kindle'], 'It pays for its own sunlight.'],
@@ -66,6 +85,14 @@ const RAW = {
     ['Venomvine', 5, 5, 5, ['venom', 'drain'], 'The garden fights back.'],
     ['Elder Treant', 7, 7, 10, ['guard'], 'Older than the road. Patient as winter.'],
     ['Heartwood Colossus', 9, 10, 12, ['splash'], 'The forest, standing up.'],
+    ['Hedge Witch', 2, 2, 3, ['echo'], 'She trades in seeds and secrets.'],
+    ['Bramble Revenant', 4, 4, 5, ['thorns', 'drain'], 'The hedge remembers the axe.'],
+    ['Pollen Knight', 3, 3, 4, ['rally'], 'Allergies, weaponised.'],
+    ['Rootcall', 3, null, null, [], 'Give your creatures +1/+1. Draw a card.', ['buffAllDraw', 1]],
+    ['Thorn Lancer', 4, 5, 3, ['pierce'], 'The hedge has a cavalry now.'],
+    ['Old Orchard', 6, 4, 11, ['guard', 'thorns'], 'Every apple is a warning.'],
+    ['First Frost Bloom', 5, 5, 6, ['freeze'], 'It blooms exactly once, at the worst moment.', ['freezeOnPlay', 1]],
+    ['The Green Census', 9, 9, 11, ['guard', 'rally'], 'The forest counts its own. Then yours.'],
   ],
   star: [
     ['Comet Kitten', 1, 2, 1, ['swift'], 'Nine lives, all in a hurry.'],
@@ -80,6 +107,14 @@ const RAW = {
     ['Constellation Wolf', 6, 7, 6, ['swift'], 'A shape the night agreed on.'],
     ['The Astronomer', 7, 6, 8, ['echo'], 'She has seen this duel before.'],
     ['Eventide Dragon', 9, 10, 10, ['swift', 'splash'], 'Dusk, arriving all at once.'],
+    ['Falling Star', 2, null, null, [], 'Deal 2 damage to any target. Draw a card.', ['dmgDraw', 2]],
+    ['Comet Herald', 3, 3, 3, ['rally', 'swift'], 'It announces itself by arriving.'],
+    ['Void Lancer', 5, 6, 4, ['pierce'], 'It aims through you.'],
+    ['Eclipse Nun', 4, 3, 6, ['shield', 'echo'], 'She keeps the dark hours.'],
+    ['Snuff the Stars', 3, null, null, [], 'Snuff 3 lanterns. Gain 4 hero shield.', ['snuffShield', 3]],
+    ['Astral Brute', 6, 7, 6, ['thorns'], 'Gravity with a grudge.'],
+    ['Supernova Herald', 7, 7, 7, ['rally', 'splash'], 'It arrives as a warning and stays as weather.'],
+    ['The Last Constellation', 9, 10, 9, ['shield', 'drain'], 'When it sets, the sky is empty.'],
   ],
   bone: [
     ['Grave Moth', 1, 1, 1, ['echo'], 'Drawn to older lights.'],
@@ -94,6 +129,14 @@ const RAW = {
     ['Plague Piper', 6, 6, 5, ['venom', 'splash'], 'The tune is the warning.'],
     ['The Undertaker', 7, 7, 8, ['drain', 'guard'], 'Everyone meets him eventually.'],
     ['Cathedral of Ribs', 8, 6, 12, ['guard'], 'A building that decided to walk.'],
+    ['Bell Ringer', 2, 2, 3, ['rally'], 'Every flare is a bell. It answers.'],
+    ['Grave Lancer', 4, 5, 3, ['pierce'], 'The grave has a long reach.'],
+    ['Coffin Mender', 3, 2, 5, ['drain', 'echo'], 'He fixes what the flare breaks.'],
+    ['Rattle the Rows', 3, null, null, [], 'Summon two 2/2 Bone Lanterns. Heal 3.', ['summonHeal', 3]],
+    ['Ossuary Brute', 6, 6, 8, ['thorns', 'guard'], 'Do not knock.'],
+    ['Widow of Bells', 5, 5, 5, ['venom', 'echo'], 'She rings for everyone, eventually.'],
+    ['Funeral Pyre', 4, null, null, [], 'Light 3 lanterns.', ['ignite', 3]],
+    ['The Snuffed King', 8, 8, 9, ['guard', 'drain'], 'He ruled the dark between lanterns.'],
   ],
   glass: [
     ['Prism Sprite', 1, 1, 2, ['shield'], 'Hard to hit what bends light.'],
@@ -108,6 +151,14 @@ const RAW = {
     ['Prism Dragon', 7, 8, 7, ['shield', 'swift'], 'A rainbow with opinions.'],
     ['Hall of Mirrors', 5, null, null, [], 'Summon two 3/3 Mirror Images.', ['summonMirror', 3]],
     ['The Glass Leviathan', 9, 11, 9, ['shield'], 'Transparent, enormous, patient.'],
+    ['Prism Runner', 2, 3, 1, ['swift', 'shield'], 'Gone before the light settles.'],
+    ['Mirror Brute', 5, 5, 6, ['thorns', 'shield'], 'Punch the mirror. Meet the shards.'],
+    ['Glass Lancer', 4, 5, 2, ['pierce', 'shield'], 'A spear of frozen daylight.'],
+    ['Refract the Flare', 2, null, null, [], 'Snuff 2 lanterns. Draw a card.', ['snuff', 2]],
+    ['Lantern Saint', 4, 3, 5, ['rally', 'guard'], 'She stands where the light is worst.'],
+    ['Shatterstorm', 5, null, null, [], 'Deal 2 damage to ALL creatures. Draw a card.', ['dmgAllBothDraw', 2]],
+    ['Cathedral Window', 7, 6, 9, ['shield', 'echo'], 'The light through it has opinions.'],
+    ['The First Mirror', 9, 9, 10, ['shield', 'rally'], 'It showed the first duelist their own flare.'],
   ],
 };
 
@@ -125,10 +176,11 @@ for (const [suit, list] of Object.entries(RAW)) {
 }
 export const CARD_BY_ID = Object.fromEntries(CARDS.map((c) => [c.id, c]));
 
-// Tokens summoned by spells (not part of the 72-card pool).
+// Tokens summoned by spells and boss openings (not part of the 120-card pool).
 export const TOKENS = {
   boneLantern: { id: 'token-bone', name: 'Bone Lantern', suit: 'bone', cost: 0, type: 'creature', atk: 2, hp: 2, keywords: [], text: 'It glows for the dead.', effect: null },
   mirrorImage: { id: 'token-mirror', name: 'Mirror Image', suit: 'glass', cost: 0, type: 'creature', atk: 3, hp: 3, keywords: ['shield'], text: 'Which one is real?', effect: null },
+  bellWarden: { id: 'token-bell', name: 'Bell Warden', suit: 'bone', cost: 0, type: 'creature', atk: 2, hp: 6, keywords: ['guard', 'thorns'], text: 'It was ringing before you arrived.', effect: null },
 };
 
 // Starter deck recipe: 24 cards, two copies of a 12-card core across suits.

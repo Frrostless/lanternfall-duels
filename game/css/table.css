@@ -259,3 +259,37 @@ kbd { background: #1d3d49; border: 1px solid #3d6474; border-bottom-width: 3px; 
 .confetti { position: absolute; width: 10px; height: 16px; top: -20px; animation: confettiFall linear both; }
 @keyframes confettiFall { to { transform: translateY(108vh) rotate(720deg); } }
 @media (max-width: 1100px) { .mode-grid { grid-template-columns: repeat(2, minmax(180px, 240px)); } .duel { grid-template-columns: 1fr 210px; } }
+
+/* ---------- v2: heroes, daily, achievements, compact title ---------- */
+.title-screen { justify-content: flex-start; padding-top: 10px; }
+.title-screen h1.logo { font-size: clamp(40px, 6vw, 68px); }
+.title-screen .governance { font-size: clamp(14px, 1.7vw, 19px); max-width: 980px; }
+.title-screen .count-chips { margin-top: 10px; }
+.title-screen .chip { padding: 4px 13px; font-size: 15.5px; }
+.hero-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
+.hero-pick {
+  background: rgba(11,29,36,.8); border: 2px solid rgba(242,193,78,.45); color: var(--text);
+  border-radius: 999px; padding: 6px 16px; font-size: 15.5px; font-weight: bold;
+}
+.hero-pick.on { background: var(--brass); color: #4a3205; border-color: var(--brass); }
+.title-screen .mode-grid { grid-template-columns: repeat(3, minmax(220px, 300px)); gap: 12px; margin-top: 14px; }
+.title-screen .mode-card { padding: 12px 15px; }
+.title-screen .mode-card .big { font-size: 26px; margin-bottom: 4px; display: inline-block; margin-right: 8px; }
+.title-screen .mode-card h3 { display: inline-block; font-size: 20px; }
+.title-screen .mode-card p { font-size: 14px; margin-top: 4px; }
+.title-screen .menu-row { margin-top: 12px; }
+.title-screen .title-fan { margin-top: 12px; height: 118px; }
+.ach-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(240px, 320px)); gap: 10px;
+  margin-top: 16px; overflow-y: auto; padding: 4px;
+}
+.ach {
+  display: flex; gap: 10px; align-items: flex-start; text-align: left;
+  background: rgba(11,29,36,.75); border: 1.5px solid rgba(168,192,196,.3);
+  border-radius: 12px; padding: 10px 13px; color: var(--muted);
+}
+.ach.on { border-color: var(--brass); color: var(--text); background: rgba(242,193,78,.1); }
+.ach b { color: var(--cream); font-size: 16px; }
+.ach p { font-size: 13.5px; line-height: 1.35; }
+.ach small { color: var(--brass); font-weight: bold; }
+.ach-icon { font-size: 22px; }

@@ -69,9 +69,26 @@ export function newGame(opts) {
   };
   drawCards(state, 0, 4 + (hooks.startHand || 0));
   drawCards(state, 1, 5);
+  // Boss opening rules: the last 4 keepers break the opening in one way each.
+  const boss = opts.bossRule || null;
+  if (boss && boss.kind === 'flareAt') state.flareAt = boss.amount;
+  state.lanterns = Math.min(
+    (hooks.startLanterns || 0) + (boss && boss.kind === 'lanterns' ? boss.amount : 0),
+    state.flareAt - 1);
+  if (boss && boss.kind === 'guardToken') {
+    foe.lanes[1] = makeCreature(TOKENS.bellWarden, state, 1);
+    foe.lanes[1].summonedThisTurn = false;
+  }
+  if (boss && boss.kind === 'shieldHand') {
+    foe.shield += boss.amount;
+    drawCards(state, 1, 1);
+  }
   startTurn(state, 0);
   if (hooks.startEnergy) me.energy += hooks.startEnergy;
-  logLine(state, 'The lanterns are dark. Six lit lanterns flare the table.');
+  logLine(state, state.lanterns > 0
+    ? `${state.lanterns} lantern${state.lanterns === 1 ? ' is' : 's are'} already lit. ${state.flareAt} lit lanterns flare the table.`
+    : `The lanterns are dark. ${state.flareAt} lit lanterns flare the table.`);
+  if (boss) logLine(state, boss.text);
   return state;
 }
 
@@ -120,9 +137,10 @@ export function endTurn(state) {
 
 function makeCreature(card, state, side) {
   const bonusHp = side === 0 ? (state.hooks.creatureHp || 0) : 0;
+  const bonusAtk = side === 0 ? (state.hooks.creatureAtk || 0) : 0;
   return {
     cardId: card.id, name: card.name, suit: card.suit,
-    atk: card.atk, hp: card.hp + bonusHp, maxHp: card.hp + bonusHp,
+    atk: card.atk + bonusAtk, hp: card.hp + bonusHp, maxHp: card.hp + bonusHp,
     keywords: [...card.keywords], text: card.text,
     ready: card.keywords.includes('swift'),
     shieldUp: card.keywords.includes('shield'),
@@ -187,7 +205,16 @@ export function lightLantern(state, side) {
     const dmg = 1 + (s === 1 ? (state.hooks.flareBonus || 0) : 0);
     for (let lane = 0; lane < 3; lane++) damageCreature(state, s, lane, dmg);
   }
+  for (let s = 0; s < 2; s++) {
+    for (const c of state.players[s].lanes) {
+      if (c && c.keywords.includes('rally')) {
+        c.atk += 1;
+        logLine(state, `${c.name} rallies in the flare (+1 attack).`);
+      }
+    }
+  }
   if (state.hooks.flareHeal) healHero(state, 0, state.hooks.flareHeal);
+  if (state.hooks.flareShield) state.players[0].shield += state.hooks.flareShield;
   if (state.hooks.flareDraw) drawCards(state, 0, state.hooks.flareDraw);
   return true;
 }
@@ -198,7 +225,7 @@ export function targetKind(card) {
   if (card.type === 'creature') return 'lane';
   if (!card.effect) return 'none';
   switch (card.effect.kind) {
-    case 'dmg': case 'drainBolt': return 'any';
+    case 'dmg': case 'drainBolt': case 'dmgDraw': return 'any';
     case 'freeze': case 'dmgFreeze': case 'freezeShield': case 'shatter': return 'enemyCreature';
     case 'buff': return 'ownCreature';
     default: return 'none';
@@ -326,6 +353,54 @@ export function resolveEffect(state, side, card, target) {
       logLine(state, `${placed} ${token.name}${placed === 1 ? '' : 's'} take the table.`);
       break;
     }
+    case 'dmgDraw':
+      hitTarget(spellDamage(state, side, amt));
+      drawCards(state, side, 1);
+      break;
+    case 'ignite': case 'igniteDraw':
+      for (let i = 0; i < amt && state.winner === null; i++) lightLantern(state, side);
+      if (card.effect.kind === 'igniteDraw') drawCards(state, side, 1);
+      break;
+    case 'snuff':
+      state.lanterns = Math.max(0, state.lanterns - amt);
+      logLine(state, `${amt} lantern${amt === 1 ? '' : 's'} snuffed. ${state.lanterns}/${state.flareAt} lit.`);
+      drawCards(state, side, 1);
+      break;
+    case 'snuffShield':
+      state.lanterns = Math.max(0, state.lanterns - amt);
+      state.players[side].shield += amt + 1;
+      logLine(state, `The stars go dark. ${state.lanterns}/${state.flareAt} lanterns lit.`);
+      break;
+    case 'buffAll': case 'buffAllDraw':
+      for (const c of state.players[side].lanes) {
+        if (c) { c.atk += amt; c.hp += amt; c.maxHp += amt; }
+      }
+      logLine(state, `Every friendly creature grows +${amt}/+${amt}.`);
+      if (card.effect.kind === 'buffAllDraw') drawCards(state, side, 1);
+      break;
+    case 'waveFreeze':
+      for (let l = 0; l < 3; l++) {
+        const c = state.players[foe].lanes[l];
+        if (c) { c.frozen = 1; c.ready = false; }
+        damageCreature(state, foe, l, spellDamage(state, side, amt));
+      }
+      break;
+    case 'dmgAllBothDraw':
+      for (let s2 = 0; s2 < 2; s2++) for (let l = 0; l < 3; l++) damageCreature(state, s2, l, spellDamage(state, side, amt));
+      drawCards(state, side, 1);
+      break;
+    case 'summonHeal': {
+      let placed = 0;
+      for (let l = 0; l < 3 && placed < 2; l++) {
+        if (!state.players[side].lanes[l]) {
+          state.players[side].lanes[l] = makeCreature(TOKENS.boneLantern, state, side);
+          placed += 1;
+        }
+      }
+      healHero(state, side, amt);
+      logLine(state, `${placed} Bone Lantern${placed === 1 ? '' : 's'} rattle awake.`);
+      break;
+    }
     default: break;
   }
 }
@@ -360,12 +435,25 @@ export function attack(state, side, lane, target) {
     const defender = state.players[foe].lanes[target.lane];
     const defName = defender.name;
     const defAtk = defender.atk;
+    const defHpBefore = defender.hp;
+    const defThorns = defender.keywords.includes('thorns');
     dealt = damageCreature(state, foe, target.lane, attacker.atk,
       attacker.keywords.includes('venom') ? { venom: true } : null);
     logLine(state, `${attacker.name} attacks ${defName} for ${attacker.atk}.`);
+    // Pierce: damage past the defender's health carries into the hero.
+    if (attacker.keywords.includes('pierce') && !state.players[foe].lanes[target.lane]
+        && attacker.atk > defHpBefore) {
+      const excess = attacker.atk - defHpBefore;
+      damageHero(state, foe, excess, 'pierce');
+      logLine(state, `${attacker.name} pierces through for ${excess} to the hero.`);
+    }
     // Defender strikes back if it survives (or even as it falls, it was there).
     damageCreature(state, side, lane, defAtk,
       defender.keywords.includes('venom') ? { venom: true } : null);
+    if (defThorns && state.players[side].lanes[lane]) {
+      damageCreature(state, side, lane, 1);
+      logLine(state, `${defName}'s thorns bite back for 1.`);
+    }
   }
   if (attacker.keywords.includes('splash')) {
     for (const l of [lane - 1, lane + 1]) {
@@ -481,6 +569,7 @@ export function botDuel(seed, rivalA, rivalB, hooks = {}) {
     rivalDeck: buildDeck(rivalB.suits, rng),
     rivalHp: rivalB.hp,
     hooks,
+    bossRule: rivalB.boss || null,
   });
   state.players[0].hp = state.players[0].maxHp = rivalA.hp + (hooks.maxHp || 0);
   let steps = 0;

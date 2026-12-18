@@ -1,7 +1,8 @@
 // Lanternfall engine tests: rules assertions + bot-vs-bot balance runs.
 // Run: node test/engine.test.mjs
 import assert from 'node:assert';
-import { CARDS, CARD_BY_ID, STARTER_DECK } from '../game/js/cards.js';
+import { CARDS, CARD_BY_ID, STARTER_DECK, KEYWORDS } from '../game/js/cards.js';
+import { HEROES, ACHIEVEMENTS, DAILY_MODIFIERS, evaluateAchievements, dailyChallenge } from '../game/js/meta.js';
 import { RIVALS, CAMPAIGN, RELICS } from '../game/js/rivals.js';
 import {
   makeRng, buildDeck, newGame, playCard, attack, endTurn,
@@ -12,15 +13,29 @@ let checks = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); checks += 1; };
 
 // --- content scale (the numbers in the title are these numbers) ---
-ok(CARDS.length === 72, '72 cards');
+ok(CARDS.length === 120, '120 cards');
 ok(new Set(CARDS.map((c) => c.suit)).size === 6, '6 suits');
 for (const suit of ['ember', 'tide', 'thorn', 'star', 'bone', 'glass']) {
-  ok(CARDS.filter((c) => c.suit === suit).length === 12, `12 ${suit} cards`);
+  ok(CARDS.filter((c) => c.suit === suit).length === 20, `20 ${suit} cards`);
 }
-ok(new Set(CARDS.map((c) => c.name)).size === 72, 'unique card names');
-ok(RIVALS.length === 8, '8 rivals');
-ok(CAMPAIGN.length === 12, '12 campaign duels');
-ok(RELICS.length === 18, '18 relics');
+ok(new Set(CARDS.map((c) => c.name)).size === 120, 'unique card names');
+ok(RIVALS.length === 12, '12 rivals');
+ok(RIVALS.filter((r) => r.boss).length === 4, '4 bosses break opening rules');
+ok(CAMPAIGN.length === 18, '18 campaign duels');
+ok(CAMPAIGN.slice(-4).every((n) => RIVALS[n.rival].boss), 'campaign ends in the 4 bosses');
+ok(RELICS.length === 30, '30 relics');
+ok(Object.keys(KEYWORDS).length === 12, '12 keywords');
+for (const kw of ['rally', 'thorns', 'pierce']) {
+  ok(CARDS.some((c) => c.keywords.includes(kw)), `${kw} appears in the pool`);
+}
+ok(HEROES.length === 3, '3 heroes');
+for (const h of HEROES) {
+  ok(h.deck.length === 24, `${h.name} deck 24`);
+  ok(h.deck.every((id) => CARD_BY_ID[id]), `${h.name} deck ids exist`);
+}
+ok(ACHIEVEMENTS.length === 24, '24 achievements');
+ok(new Set(ACHIEVEMENTS.map((a) => a.id)).size === 24, 'unique achievement ids');
+ok(DAILY_MODIFIERS.length === 6, '6 daily modifiers');
 ok(STARTER_DECK.length === 24, '24-card starter deck');
 ok(STARTER_DECK.every((id) => CARD_BY_ID[id]), 'starter ids exist');
 for (const c of CARDS) {
@@ -196,7 +211,7 @@ function freshGame(seed = 42, hooks = {}) {
 {
   let strongWins = 0; const N = 120;
   for (let i = 0; i < N; i++) {
-    const r = botDuel(5000 + i * 31, RIVALS[7], RIVALS[0]);
+    const r = botDuel(5000 + i * 31, RIVALS[11], RIVALS[0]);
     if (r.winner === 0) strongWins += 1;
   }
   console.log(`warden vs pip: ${strongWins}/${N} for the warden`);
@@ -212,6 +227,97 @@ function freshGame(seed = 42, hooks = {}) {
     if (s.winner === null) endTurn(s);
   }
   ok(true, 'ai turns complete');
+}
+
+// --- v2 systems: new keywords, boss openings, meta ---
+{
+  // Rally grows on flare; ignite forces a flare; snuff pulls it back.
+  const s = freshGame();
+  s.players[0].energy = 9;
+  s.players[0].hand = ['ember-12']; // Ashfall Herald 3/3 rally
+  playCard(s, 0, 0, 0);
+  s.lanterns = 5;
+  s.players[0].hand = ['glass-3'];
+  playCard(s, 0, 0, null);
+  ok(s.players[0].lanes[0] && s.players[0].lanes[0].atk === 4, 'rally +1 attack after flare');
+  s.players[0].hand = ['bone-18']; // Funeral Pyre: light 3
+  s.players[0].energy = 9; s.lanterns = 3;
+  const flaresBefore = s.stats.flares;
+  playCard(s, 0, 0, null);
+  ok(s.stats.flares === flaresBefore + 1 && s.lanterns === 1, 'ignite lights 3, flare, then its own lantern');
+  s.players[0].hand = ['tide-13']; // Snuff the Wick
+  s.players[0].energy = 9; s.lanterns = 4;
+  playCard(s, 0, 0, null);
+  ok(s.lanterns === 3, 'snuff removes 2 then play lights 1');
+  s.players[0].hand = ['thorn-15']; // Rootcall +1/+1 draw
+  s.players[0].energy = 9;
+  const atkBefore = s.players[0].lanes[0].atk;
+  playCard(s, 0, 0, null);
+  ok(s.players[0].lanes[0].atk === atkBefore + 1, 'buffAll grows the board');
+}
+{
+  // Pierce carries excess to hero; thorns bite the attacker.
+  const s = freshGame();
+  s.players[0].energy = 9;
+  s.players[0].hand = ['star-14']; // Void Lancer 6/4 pierce
+  playCard(s, 0, 0, 0);
+  s.players[0].lanes[0].ready = true;
+  s.players[1].lanes[0] = {
+    cardId: 'thorn-17', name: 'Old Orchard', suit: 'thorn', atk: 1, hp: 2, maxHp: 11,
+    keywords: ['guard', 'thorns'], text: '', ready: true, shieldUp: false, frozen: 0,
+  };
+  const hpBefore = s.players[1].hp;
+  attack(s, 0, 0, { side: 1, lane: 0 });
+  ok(s.players[1].lanes[0] === null, 'pierce kills the guard');
+  ok(s.players[1].hp === hpBefore - 4, 'pierce excess 4 hits hero');
+  ok(s.players[0].lanes[0].hp === 2, 'back-swing 1 + thorns 1');
+}
+{
+  // Each boss opening rule lands exactly as advertised.
+  const mk = (rival) => {
+    const rng = makeRng(99);
+    return newGame({ rng, playerDeck: STARTER_DECK, rivalDeck: buildDeck(rival.suits, rng), rivalHp: rival.hp, bossRule: rival.boss });
+  };
+  ok(mk(RIVALS[8]).lanterns === 3, 'flare saint starts with 3 lanterns lit');
+  const widow = mk(RIVALS[9]);
+  ok(widow.players[1].lanes[1] && widow.players[1].lanes[1].keywords.includes('guard'), 'widow starts with guard in play');
+  ok(mk(RIVALS[10]).flareAt === 5, 'snuffed king flares at 5');
+  const warden = mk(RIVALS[11]);
+  ok(warden.players[1].shield === 8 && warden.players[1].hand.length === 6, 'warden starts shielded with extra card');
+  const relic = freshGame(5, { creatureAtk: 1, flareShield: 3, startLanterns: 2 });
+  ok(relic.lanterns === 2, 'prelit match starts with 2 lanterns');
+  relic.players[0].energy = 9; relic.players[0].hand = ['ember-2'];
+  playCard(relic, 0, 0, 0);
+  ok(relic.players[0].lanes[0].atk === 4, 'flare lens +1 attack');
+  relic.lanterns = 5; relic.players[0].hand = ['glass-3']; relic.players[0].energy = 9;
+  playCard(relic, 0, 0, null);
+  ok(relic.players[0].shield === 3, 'ashen umbrella shields on flare');
+}
+{
+  // Achievements evaluate on lifetime stats; daily is deterministic.
+  ok(evaluateAchievements({}).length === 0, 'no achievements on empty stats');
+  ok(evaluateAchievements({ wins: 1 }).includes('first-light'), 'first win unlocks');
+  const all = evaluateAchievements({ wins: 99, flares: 999, damage: 9999, cards: 9999,
+    bestStreak: 99, campaignNode: 18, dailyWins: 99, draftWins: 99, perfectWins: 1, bossWins: 1 });
+  ok(all.length === 24, 'all 24 achievements reachable');
+  const d1 = dailyChallenge('2026-12-18');
+  const d2 = dailyChallenge('2026-12-18');
+  ok(d1.seed === d2.seed && d1.rivalIndex === d2.rivalIndex && d1.modifier.id === d2.modifier.id, 'daily seed deterministic');
+  ok(d1.rivalIndex >= 0 && d1.rivalIndex < 12, 'daily rival in range');
+  const days = new Set(Array.from({ length: 30 }, (_, i) => dailyChallenge(`2026-12-${String(i + 1).padStart(2, '0')}`).seed));
+  ok(days.size === 30, '30 days, 30 distinct seeds');
+}
+// Boss gauntlet: bot duels against every boss finish, bosses are beatable but hard.
+{
+  let bossWins = 0; const N = 160;
+  for (let i = 0; i < N; i++) {
+    const boss = RIVALS[8 + (i % 4)];
+    const r = botDuel(9000 + i * 13, RIVALS[6], boss);
+    ok(r.winner === 0 || r.winner === 1, `boss duel ${i} finishes`);
+    if (r.winner === 1) bossWins += 1;
+  }
+  console.log(`boss gauntlet: bosses won ${bossWins}/${N} vs Isolde`);
+  ok(bossWins > N * 0.3 && bossWins < N * 0.95, 'bosses hard but not walls');
 }
 
 console.log(`ALL ${checks} CHECKS PASSED`);

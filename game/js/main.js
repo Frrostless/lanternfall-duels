@@ -3,6 +3,7 @@
 
 import { CARDS, CARD_BY_ID, SUITS, STARTER_DECK } from './cards.js';
 import { RIVALS, CAMPAIGN, RELICS } from './rivals.js';
+import { HEROES, ACHIEVEMENTS, evaluateAchievements, dailyChallenge } from './meta.js';
 import {
   makeRng, shuffle, buildDeck, newGame, playCard, attack, endTurn,
   aiTakeTurn, canPlay, targetKind, legalAttackTargets,
@@ -22,11 +23,15 @@ const G = {
   selectedAttacker: -1,
   busy: false,
   campaign: loadCampaign(),
+  meta: loadMeta(),
+  heroId: 'challenger',
   draft: null,
   collectionSuit: 'all',
   pick: null,          // {kind:'relic'|'card', options:[...]}
   lastResult: null,
 };
+
+G.heroId = G.meta.heroId || 'challenger';
 
 function loadCampaign() {
   try {
@@ -38,6 +43,22 @@ function loadCampaign() {
 function saveCampaign() {
   try { localStorage.setItem('lanternfall-campaign-v1', JSON.stringify(G.campaign)); } catch { /* private mode */ }
 }
+function loadMeta() {
+  try {
+    const raw = localStorage.getItem('lanternfall-meta-v2');
+    if (raw) return JSON.parse(raw);
+  } catch { /* fresh start */ }
+  return {
+    unlocked: [], heroId: 'challenger',
+    stats: { duels: 0, wins: 0, flares: 0, damage: 0, cards: 0, bestStreak: 0,
+      streak: 0, campaignNode: 0, dailyWins: 0, draftWins: 0, perfectWins: 0, bossWins: 0 },
+  };
+}
+function saveMeta() {
+  try { localStorage.setItem('lanternfall-meta-v2', JSON.stringify(G.meta)); } catch { /* private mode */ }
+}
+function currentHero() { return HEROES.find((h) => h.id === G.heroId) || HEROES[0]; }
+function todayStr() { return new Date().toISOString().slice(0, 10); }
 function hooksFromRelics(relicIds) {
   const hooks = {};
   for (const id of relicIds) {
@@ -84,13 +105,20 @@ function confetti() {
 }
 
 // ---------- duel setup ----------
-function startDuel({ rival, mode, playerDeck, relics = [], bonusHp = 0, place = '', streak = 0 }) {
+function startDuel({ rival, mode, playerDeck, relics = [], bonusHp = 0, place = '', streak = 0, extraHooks = {} }) {
+  const hooks = hooksFromRelics(relics);
+  for (const src of [currentHero().hooks, extraHooks]) {
+    for (const [k, v] of Object.entries(src)) {
+      hooks[k] = k === 'flareAt' ? v : (hooks[k] || 0) + v;
+    }
+  }
   const state = newGame({
     rng,
     playerDeck,
     rivalDeck: buildDeck(rival.suits, rng),
     rivalHp: rival.hp + bonusHp,
-    hooks: hooksFromRelics(relics),
+    hooks,
+    bossRule: rival.boss || null,
   });
   G.duel = { state, rival, mode, place, streak, relics, playerDeck };
   G.selectedHand = -1;
@@ -110,6 +138,28 @@ function duelFinished() {
     hpLeft: Math.max(0, state.players[0].hp),
   };
   if (won) { sfx.win(); confetti(); } else sfx.lose();
+  if (!G.duel.countedMeta) {
+    G.duel.countedMeta = true;
+    const st = G.meta.stats;
+    st.duels += 1;
+    st.flares += state.stats.flares;
+    st.damage += state.stats.damageDealt[0];
+    st.cards += state.cardsPlayed[0];
+    if (won) {
+      st.wins += 1;
+      st.streak += 1;
+      st.bestStreak = Math.max(st.bestStreak, st.streak);
+      if (mode === 'daily') st.dailyWins += 1;
+      if (mode === 'draft') st.draftWins += 1;
+      if (rival.boss) st.bossWins += 1;
+      if (state.players[0].hp >= state.players[0].maxHp) st.perfectWins += 1;
+    } else st.streak = 0;
+    st.campaignNode = Math.max(st.campaignNode, G.campaign.node + (mode === 'campaign' && won ? 1 : 0));
+    const nowUnlocked = evaluateAchievements(st);
+    G.lastResult.newAchievements = nowUnlocked.filter((id) => !G.meta.unlocked.includes(id));
+    G.meta.unlocked = nowUnlocked;
+    saveMeta();
+  }
   if (mode === 'campaign' && won && !G.duel.counted) {
     G.duel.counted = true;
     G.campaign.node = Math.min(G.campaign.node + 1, CAMPAIGN.length);
@@ -241,39 +291,63 @@ function onEndTurn() {
 
 // ---------- screens ----------
 function titleScreen() {
-  const fanIds = ['ember-10', 'glass-9', 'star-11', 'thorn-10', 'bone-10', 'tide-10'];
+  const fanIds = ['ember-19', 'glass-19', 'star-19', 'thorn-19', 'bone-19', 'tide-19'];
   const fan = fanIds.map((id, i) =>
     `<div style="transform:rotate(${(i - 2.5) * 7}deg) translateY(${Math.abs(i - 2.5) * 9}px)">${cardHtml(CARD_BY_ID[id], { small: true })}</div>`).join('');
-  return `<div class="screen">
+  const daily = dailyChallenge(todayStr());
+  const dailyRival = RIVALS[daily.rivalIndex];
+  const heroes = HEROES.map((h) =>
+    `<button class="hero-pick ${G.heroId === h.id ? 'on' : ''}" data-action="hero" data-id="${h.id}" title="${h.passive}">${h.name}</button>`).join('');
+  return `<div class="screen title-screen">
     <h1 class="logo">✦ LANTERNFALL ✦</h1>
     <p class="governance">Every card either duelist plays lights one <b>shared lantern</b> —
-      the <b>sixth lantern flares the table</b> for 1 damage to every creature.
-      So the last cheap card is a weapon, and playing into a flare is a gift.</p>
+      the <b>6th card anyone plays burns every creature alive</b>. So the cheapest card
+      on the table is a weapon, and the last 4 keepers <b>break the opening rules</b>.</p>
     <div class="count-chips">
-      <div class="chip">72 <span>cards</span></div>
-      <div class="chip">6 <span>suits</span></div>
-      <div class="chip">3 <span>lanes</span></div>
-      <div class="chip">8 <span>rivals</span></div>
-      <div class="chip">12 <span>campaign duels</span></div>
-      <div class="chip">18 <span>relics</span></div>
-      <div class="chip">4 <span>modes</span></div>
+      <div class="chip">120 <span>cards</span></div>
+      <div class="chip">12 <span>keywords</span></div>
+      <div class="chip">12 <span>keepers · 4 bosses</span></div>
+      <div class="chip">18 <span>campaign duels</span></div>
+      <div class="chip">30 <span>relics</span></div>
+      <div class="chip">24 <span>achievements</span></div>
+      <div class="chip">3 <span>heroes</span></div>
     </div>
+    <div class="hero-row"><span class="hint">Play as:</span>${heroes}
+      <span class="hint">${currentHero().passive}</span></div>
     <div class="mode-grid">
       <button class="mode-card" data-action="campaign"><span class="big">🗺️</span><h3>Campaign</h3>
-        <p>Climb the 12-duel road to the Final Lantern. Win relics and cards; your deck grows with you. ${G.campaign.node > 0 ? `Progress: duel ${Math.min(G.campaign.node + 1, 12)}/12.` : ''}</p></button>
+        <p>Climb the 18-duel road through 4 rule-breaking bosses. Win relics and cards; your deck grows. ${G.campaign.node > 0 ? `Progress: duel ${Math.min(G.campaign.node + 1, 18)}/18.` : ''}</p></button>
       <button class="mode-card" data-action="quick"><span class="big">⚔️</span><h3>Quick Duel</h3>
-        <p>Pick any of the 8 lantern-keepers and duel now with the 24-card starter deck.</p></button>
+        <p>Pick any of the 12 lantern-keepers — bosses included — and duel now.</p></button>
+      <button class="mode-card" data-action="daily"><span class="big">📅</span><h3>Daily Seed</h3>
+        <p>Today (${daily.date}): <b>${dailyRival.name}</b>. ${daily.modifier.name} — ${daily.modifier.text}</p></button>
       <button class="mode-card" data-action="draft"><span class="big">🃏</span><h3>Draft</h3>
-        <p>Draft 18 cards, one pick of three at a time, then climb a 5-duel ladder.</p></button>
+        <p>Draft 18 cards from the 120, one pick of three at a time, then climb a 5-duel ladder.</p></button>
       <button class="mode-card" data-action="endless"><span class="big">♾️</span><h3>Endless Ladder</h3>
         <p>Keep winning and the keepers keep getting stronger. How long is your streak?</p></button>
+      <button class="mode-card" data-action="achievements"><span class="big">🏆</span><h3>Achievements</h3>
+        <p>${G.meta.unlocked.length}/24 unlocked. Flares survived, bosses broken, roads lit.</p></button>
     </div>
     <div class="menu-row">
-      <button class="btn ghost" data-action="collection">Card Collection (72)</button>
+      <button class="btn ghost" data-action="collection">Card Collection (120)</button>
       <button class="btn ghost" data-action="help">How to Play</button>
       <button class="btn ghost" data-action="mute">${isMuted() ? '🔇 Sound Off' : '🔊 Sound On'}</button>
     </div>
     <div class="title-fan">${fan}</div>
+  </div>`;
+}
+
+function achievementsScreen() {
+  const items = ACHIEVEMENTS.map((a) => {
+    const on = G.meta.unlocked.includes(a.id);
+    const cur = Math.min(G.meta.stats[a.metric] || 0, a.goal);
+    return `<div class="ach ${on ? 'on' : ''}"><span class="ach-icon">${on ? '🏆' : '🔒'}</span>
+      <div><b>${a.name}</b><p>${a.text}</p><small>${cur}/${a.goal}</small></div></div>`;
+  }).join('');
+  return `<div class="screen" style="justify-content:flex-start">
+    <h1 class="logo" style="font-size:46px">Achievements — ${G.meta.unlocked.length}/24</h1>
+    <div class="ach-grid">${items}</div>
+    <div class="menu-row"><button class="btn ghost" data-action="title">Back</button></div>
   </div>`;
 }
 
@@ -288,7 +362,13 @@ function helpScreen() {
       <li><b>The lantern rule:</b> every card played lights a shared lantern. At six, the table
       <b>flares</b>: every creature takes 1 damage and the lanterns go dark. Time your cheap
       cards to flare a fragile enemy board — or hold them so you do not flare your own.</li>
-      <li>Creatures cannot attack the turn they are played unless they have <b>Swift</b>.</li>
+      <li>Creatures cannot attack the turn they are played unless they have <b>Swift</b>.
+      <b>Rally</b> creatures grow when the table flares, <b>Thorns</b> bite attackers back,
+      and <b>Pierce</b> carries excess damage into the hero.</li>
+      <li>The last 4 keepers are <b>bosses who break the opening rules</b>: pre-lit lanterns,
+      a Guard already in play, a flare at 5 lanterns, or shield plus an extra card.</li>
+      <li>Three <b>heroes</b> bring their own 24-card decks and passives; the <b>Daily Seed</b>
+      deals everyone the same rival and rule twist each day; 24 <b>achievements</b> track it all.</li>
       <li>Keys: <kbd>1</kbd>–<kbd>9</kbd> select a card, <kbd>Enter</kbd> end turn, <kbd>Esc</kbd> cancel.</li>
     </ul>
     <div class="kw-grid">${keywordHelpHtml()}</div>
@@ -301,11 +381,11 @@ function rivalsScreen() {
     <button class="mode-card" data-action="duel-rival" data-i="${i}">
       <span class="big" style="color:${r.hue}">✦</span>
       <h3>${r.name}</h3>
-      <p><i>${r.title}</i><br>♥ ${r.hp} · ${r.suits.map((s) => SUITS[s].name).join(' + ')}<br>“${r.taunt}”</p>
+      <p><i>${r.title}</i><br>♥ ${r.hp} · ${r.suits.map((s) => SUITS[s].name).join(' + ')}<br>“${r.taunt}”${r.boss ? `<br><b style="color:var(--bad)">${r.boss.text}</b>` : ''}</p>
     </button>`).join('');
   return `<div class="screen">
     <h1 class="logo" style="font-size:52px">Choose Your Keeper</h1>
-    <p class="governance">Eight rivals, eight temperaments. The later keepers read the lanterns better.</p>
+    <p class="governance">Twelve rivals, twelve temperaments. The last four are bosses who break the opening rules.</p>
     <div class="mode-grid">${cards}</div>
     <div class="menu-row"><button class="btn ghost" data-action="title">Back</button></div>
   </div>`;
@@ -324,9 +404,9 @@ function campaignScreen() {
   const relics = c.relics.map((id) => `<span class="relic-tag">✦ ${RELICS.find((r) => r.id === id).name}</span>`).join(' ');
   return `<div class="screen">
     <h1 class="logo" style="font-size:52px">The Lantern Road</h1>
-    <p class="governance">12 duels, 3 acts, one final lantern. ${done ? 'You have lit them all.' : `Next: <b>${next.place}</b> — ${rival.name}, ${rival.title} (♥ ${rival.hp + next.bonusHp}).`}</p>
+    <p class="governance">18 duels, 3 acts, 4 rule-breaking bosses, one final lantern. ${done ? 'You have lit them all.' : `Next: <b>${next.place}</b> — ${rival.name}, ${rival.title} (♥ ${rival.hp + next.bonusHp}).`}</p>
     <div class="road">${nodes}</div>
-    <p class="hint">Deck: ${c.deck.length} cards · Relics: ${c.relics.length}/18 · Duels won: ${c.wins}</p>
+    <p class="hint">Deck: ${c.deck.length} cards · Relics: ${c.relics.length}/30 · Duels won: ${c.wins}</p>
     <div class="relic-row" style="justify-content:center;margin-top:8px">${relics || '<span class="hint">No relics yet — win a duel to claim one.</span>'}</div>
     <div class="menu-row">
       ${done ? '' : `<button class="btn" data-action="campaign-duel">Duel ${c.node + 1}: ${next.place}</button>`}
@@ -361,7 +441,7 @@ function pickScreen() {
     }).join('');
     return `<div class="screen">
       <h1 class="logo" style="font-size:52px">Claim a Relic</h1>
-      <p class="governance">One of 18 relics joins your campaign for good. Choose well.</p>
+      <p class="governance">One of 30 relics joins your campaign for good. Choose well.</p>
       <div class="pick-row">${options}</div></div>`;
   }
   const options = p.options.map((id) =>
@@ -375,12 +455,12 @@ function pickScreen() {
 function collectionScreen() {
   const suits = ['all', ...Object.keys(SUITS)];
   const filters = suits.map((s) =>
-    `<button class="filter-btn ${G.collectionSuit === s ? 'on' : ''}" data-action="filter" data-suit="${s}">${s === 'all' ? 'All 72' : SUITS[s].name}</button>`).join('');
+    `<button class="filter-btn ${G.collectionSuit === s ? 'on' : ''}" data-action="filter" data-suit="${s}">${s === 'all' ? 'All 120' : SUITS[s].name}</button>`).join('');
   const cards = CARDS
     .filter((c) => G.collectionSuit === 'all' || c.suit === G.collectionSuit)
     .map((c) => cardHtml(c, { small: true })).join('');
   return `<div class="screen" style="justify-content:flex-start">
-    <h1 class="logo" style="font-size:46px">The 72 Cards</h1>
+    <h1 class="logo" style="font-size:46px">The 120 Cards</h1>
     <div class="filter-row" style="margin-top:12px">${filters}</div>
     <div class="collection">${cards}</div>
     <div class="menu-row"><button class="btn ghost" data-action="title">Back</button></div>
@@ -430,6 +510,7 @@ function duelScreen() {
   const modeLabel = mode === 'campaign' ? `Campaign · ${place}`
     : mode === 'draft' ? `Draft Ladder · Duel ${streak + 1}/5`
     : mode === 'endless' ? `Endless Ladder · Streak ${streak}`
+    : mode === 'daily' ? `Daily Seed · ${place}`
     : 'Quick Duel';
   const banner = state.winner !== null ? (state.winner === 0 ? 'Victory!' : 'Defeat')
     : G.busy ? `${rival.name} is thinking…`
@@ -450,7 +531,7 @@ function duelScreen() {
       ${lanternTrackHtml(state.lanterns, state.flareAt)}
       <div class="lanes">${[0, 1, 2].map((l) => laneCell(0, l)).join('')}</div>
       <div class="hero-row">
-        ${heroHtml(me, 'You, the Challenger', 'Keeper of your own light', '#f2c14e', { cls: meHeroCls, data: 'data-action="hero" data-side="0" data-hero="me"', icon: '🕯️' })}
+        ${heroHtml(me, `You, ${currentHero().name}`, currentHero().title, '#f2c14e', { cls: meHeroCls, data: 'data-action="hero" data-side="0" data-hero="me"', icon: '🕯️' })}
         <div class="deck-count" style="margin-left:auto">${modeLabel} · Turn ${state.turn}</div>
       </div>
       <div class="hand">${hand || '<div class="hint">Your hand is empty.</div>'}</div>
@@ -469,7 +550,11 @@ function duelScreen() {
 
 function endScreen() {
   const r = G.lastResult;
-  const fan = ['ember-10', 'star-11', 'glass-9'].map((id) => cardHtml(CARD_BY_ID[id], { small: true })).join('');
+  const fan = ['ember-19', 'star-19', 'glass-19'].map((id) => cardHtml(CARD_BY_ID[id], { small: true })).join('');
+  const newAch = (r.newAchievements || []).map((id) => {
+    const a = ACHIEVEMENTS.find((x) => x.id === id);
+    return a ? `<div class="chip">🏆 ${a.name}</div>` : '';
+  }).join('');
   let nextButtons = '';
   if (r.mode === 'campaign') {
     nextButtons = r.won
@@ -483,6 +568,8 @@ function endScreen() {
     nextButtons = r.won
       ? `<button class="btn" data-action="endless-next">Streak ${G.duel.streak + 1} — Keep Going</button>`
       : `<button class="btn" data-action="endless">New Ladder</button>`;
+  } else if (r.mode === 'daily') {
+    nextButtons = `<button class="btn" data-action="daily">Retry Today's Seed</button>`;
   } else {
     nextButtons = `<button class="btn" data-action="quick">Duel Again</button>`;
   }
@@ -498,6 +585,7 @@ function endScreen() {
       <div class="stat-box"><b>${r.cards}</b><span>cards played</span></div>
       <div class="stat-box"><b>${r.hpLeft}</b><span>health left</span></div>
     </div>
+    ${newAch ? `<div class="count-chips">${newAch}</div>` : ''}
     <div class="title-fan" style="height:150px">${fan}</div>
     <div class="menu-row">${nextButtons}<button class="btn ghost" data-action="title">Title Screen</button></div>
   </div>`;
@@ -508,6 +596,7 @@ function render() {
     title: titleScreen, help: helpScreen, rivals: rivalsScreen,
     campaign: campaignScreen, draft: draftScreen, pick: pickScreen,
     collection: collectionScreen, duel: duelScreen, end: endScreen,
+    achievements: achievementsScreen,
   };
   app.innerHTML = (screens[G.screen] || titleScreen)();
   const log = app.querySelector('.log');
@@ -550,7 +639,15 @@ function draftLadderDuel(streak) {
 function endlessDuel(streak) {
   const base = RIVALS[streak % RIVALS.length];
   const rival = { ...base, hp: base.hp + Math.floor(streak / RIVALS.length) * 4 + streak, skill: Math.max(0.05, base.skill - streak * 0.02) };
-  startDuel({ rival, mode: 'endless', playerDeck: STARTER_DECK, streak });
+  startDuel({ rival, mode: 'endless', playerDeck: currentHero().deck, streak });
+}
+function dailyDuel() {
+  const daily = dailyChallenge(todayStr());
+  startDuel({
+    rival: RIVALS[daily.rivalIndex], mode: 'daily',
+    playerDeck: currentHero().deck, bonusHp: daily.modifier.bonusHp,
+    place: `${daily.date} · ${daily.modifier.name}`, extraHooks: daily.modifier.hooks,
+  });
 }
 
 // ---------- input ----------
@@ -582,7 +679,11 @@ app.addEventListener('click', (event) => {
       G.screen = 'campaign'; render(); break;
     case 'quick': G.screen = 'rivals'; render(); break;
     case 'duel-rival':
-      startDuel({ rival: RIVALS[i], mode: 'quick', playerDeck: STARTER_DECK }); break;
+      startDuel({ rival: RIVALS[i], mode: 'quick', playerDeck: currentHero().deck }); break;
+    case 'daily': dailyDuel(); break;
+    case 'achievements': G.screen = 'achievements'; render(); break;
+    case 'hero':
+      G.heroId = el.dataset.id; G.meta.heroId = G.heroId; saveMeta(); sfx.click(); render(); break;
     case 'draft': startDraft(); break;
     case 'draft-pick': {
       G.draft.picked.push(el.dataset.id);
@@ -623,10 +724,10 @@ document.addEventListener('keydown', (event) => {
 // the same way the kit starter stages its shots.
 function stageShot(kind) {
   if (kind === 'title') { G.screen = 'title'; render(); return; }
-  const rival = RIVALS[6];
+  const rival = RIVALS[10];
   startDuel({
-    rival, mode: 'campaign', place: 'Hall of Mirrors',
-    playerDeck: STARTER_DECK, relics: ['brass-key', 'hot-glass', 'prism-lens'],
+    rival, mode: 'campaign', place: 'The Snuffed Court',
+    playerDeck: STARTER_DECK, relics: ['flare-lens', 'ashen-umbrella', 'prelit-match'],
   });
   const s = G.duel.state;
   const put = (side, lane, id, hp, ready) => {
@@ -637,25 +738,25 @@ function stageShot(kind) {
       ready, shieldUp: card.keywords.includes('shield'), frozen: 0, summonedThisTurn: false,
     };
   };
-  put(1, 0, 'glass-6', 5, true);    // Crystal Golem 5/7 shield
-  put(1, 1, 'thorn-10', 8, true);   // Elder Treant 7/10 guard
-  put(1, 2, 'star-5', 7, true);     // Nebula Whale 5/7
-  put(0, 0, 'ember-7', 5, true);    // Furnace Knight 6/5
-  put(0, 1, 'glass-2', 4, true);    // Mirror Knight 3/4 shield
-  put(0, 2, 'star-9', 4, true);     // Constellation Wolf 7/6 hurt
+  put(1, 0, 'glass-13', 5, true);   // Mirror Brute 5/6 thorns shield
+  put(1, 1, 'thorn-17', 8, true);   // Old Orchard 4/11 guard thorns
+  put(1, 2, 'star-18', 7, true);    // Supernova Herald 7/7 rally splash
+  put(0, 0, 'ember-12', 3, true);   // Ashfall Herald 3/3 rally
+  put(0, 1, 'glass-16', 5, true);   // Lantern Saint 3/5 rally guard
+  put(0, 2, 'star-14', 4, true);    // Void Lancer 6/4 pierce
   s.players[0].hp = 24; s.players[0].maxHp = 34; s.players[0].shield = 3;
-  s.players[1].hp = 17; s.players[1].maxHp = 36;
+  s.players[1].hp = 17; s.players[1].maxHp = 38;
   s.players[0].energy = 6; s.players[0].maxEnergy = 7;
   s.players[1].energy = 0; s.players[1].maxEnergy = 7;
-  s.players[0].hand = ['ember-10', 'star-3', 'tide-4', 'thorn-5', 'bone-8', 'glass-3'];
+  s.players[0].hand = ['ember-14', 'bone-18', 'tide-13', 'thorn-15', 'star-16', 'glass-19'];
   s.players[1].hand = ['glass-0', 'thorn-1', 'star-2', 'bone-3', 'tide-2'];
-  s.lanterns = 5;
+  s.lanterns = 4; // boss court flares at 5: next card burns the table
   s.turn = 8;
   s.log = [
-    'Isolde plays Crystal Golem (5/7) in lane 1.',
-    'You play Furnace Knight (6/5) in lane 1.',
-    'Constellation Wolf attacks Nebula Whale for 7.',
-    'Five lanterns lit — the next card flares the table!',
+    'BOSS RULE: the table flares at 5 lanterns, not 6.',
+    'King of the Snuffed Court plays Old Orchard (4/11) in lane 2.',
+    'You play Ashfall Herald (3/3) in lane 1 — it rallies on flares.',
+    'Four lanterns lit — the next card flares the table!',
   ];
   if (kind === 'win' || kind === 'loss') {
     s.winner = kind === 'win' ? 0 : 1;
