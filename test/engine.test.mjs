@@ -13,29 +13,30 @@ let checks = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); checks += 1; };
 
 // --- content scale (the numbers in the title are these numbers) ---
-ok(CARDS.length === 120, '120 cards');
+ok(CARDS.length === 252, '252 cards');
 ok(new Set(CARDS.map((c) => c.suit)).size === 6, '6 suits');
 for (const suit of ['ember', 'tide', 'thorn', 'star', 'bone', 'glass']) {
-  ok(CARDS.filter((c) => c.suit === suit).length === 20, `20 ${suit} cards`);
+  ok(CARDS.filter((c) => c.suit === suit).length === 42, `42 ${suit} cards`);
 }
-ok(new Set(CARDS.map((c) => c.name)).size === 120, 'unique card names');
-ok(RIVALS.length === 12, '12 rivals');
-ok(RIVALS.filter((r) => r.boss).length === 4, '4 bosses break opening rules');
-ok(CAMPAIGN.length === 18, '18 campaign duels');
-ok(CAMPAIGN.slice(-4).every((n) => RIVALS[n.rival].boss), 'campaign ends in the 4 bosses');
-ok(RELICS.length === 30, '30 relics');
-ok(Object.keys(KEYWORDS).length === 12, '12 keywords');
-for (const kw of ['rally', 'thorns', 'pierce']) {
+ok(new Set(CARDS.map((c) => c.name)).size === 252, 'unique card names');
+ok(RIVALS.length === 24, '24 rivals');
+ok(RIVALS.filter((r) => r.boss).length === 8, '8 bosses break opening rules');
+ok(CAMPAIGN.length === 36, '36 campaign duels');
+ok(CAMPAIGN.slice(-8).every((n) => RIVALS[n.rival].boss), 'campaign ends in the 8 bosses');
+ok(RELICS.length === 60, '60 relics');
+ok(new Set(RELICS.map((r) => r.id)).size === 60, 'unique relic ids');
+ok(Object.keys(KEYWORDS).length === 16, '16 keywords');
+for (const kw of ['rally', 'thorns', 'pierce', 'growth', 'frostbite', 'bulwark', 'harvest']) {
   ok(CARDS.some((c) => c.keywords.includes(kw)), `${kw} appears in the pool`);
 }
-ok(HEROES.length === 3, '3 heroes');
+ok(HEROES.length === 6, '6 heroes');
 for (const h of HEROES) {
   ok(h.deck.length === 24, `${h.name} deck 24`);
   ok(h.deck.every((id) => CARD_BY_ID[id]), `${h.name} deck ids exist`);
 }
-ok(ACHIEVEMENTS.length === 24, '24 achievements');
-ok(new Set(ACHIEVEMENTS.map((a) => a.id)).size === 24, 'unique achievement ids');
-ok(DAILY_MODIFIERS.length === 6, '6 daily modifiers');
+ok(ACHIEVEMENTS.length === 48, '48 achievements');
+ok(new Set(ACHIEVEMENTS.map((a) => a.id)).size === 48, 'unique achievement ids');
+ok(DAILY_MODIFIERS.length === 12, '12 daily modifiers');
 ok(STARTER_DECK.length === 24, '24-card starter deck');
 ok(STARTER_DECK.every((id) => CARD_BY_ID[id]), 'starter ids exist');
 for (const c of CARDS) {
@@ -194,7 +195,7 @@ function freshGame(seed = 42, hooks = {}) {
 // --- AI takes legal turns and bot duels always finish ---
 {
   let totalTurns = 0; let totalFlares = 0; let firstWins = 0;
-  const N = 240;
+  const N = 480;
   for (let i = 0; i < N; i++) {
     const a = RIVALS[i % RIVALS.length];
     const b = RIVALS[(i * 3 + 1) % RIVALS.length];
@@ -209,12 +210,12 @@ function freshGame(seed = 42, hooks = {}) {
 }
 // Sharper rivals should beat weaker ones more often than not.
 {
-  let strongWins = 0; const N = 120;
+  let strongWins = 0; const N = 160;
   for (let i = 0; i < N; i++) {
-    const r = botDuel(5000 + i * 31, RIVALS[11], RIVALS[0]);
+    const r = botDuel(5000 + i * 31, RIVALS[23], RIVALS[0]);
     if (r.winner === 0) strongWins += 1;
   }
-  console.log(`warden vs pip: ${strongWins}/${N} for the warden`);
+  console.log(`grand census vs pip: ${strongWins}/${N} for the census`);
   ok(strongWins > N * 0.55, 'skill gradient is real');
 }
 // AI turn never throws and respects energy.
@@ -297,27 +298,124 @@ function freshGame(seed = 42, hooks = {}) {
   // Achievements evaluate on lifetime stats; daily is deterministic.
   ok(evaluateAchievements({}).length === 0, 'no achievements on empty stats');
   ok(evaluateAchievements({ wins: 1 }).includes('first-light'), 'first win unlocks');
-  const all = evaluateAchievements({ wins: 99, flares: 999, damage: 9999, cards: 9999,
-    bestStreak: 99, campaignNode: 18, dailyWins: 99, draftWins: 99, perfectWins: 1, bossWins: 1 });
-  ok(all.length === 24, 'all 24 achievements reachable');
+  const all = evaluateAchievements({ wins: 999, flares: 9999, damage: 99999, cards: 99999,
+    bestStreak: 99, campaignNode: 36, dailyWins: 99, draftWins: 99, perfectWins: 99, bossWins: 99, duels: 999 });
+  ok(all.length === 48, 'all 48 achievements reachable');
   const d1 = dailyChallenge('2026-12-18');
   const d2 = dailyChallenge('2026-12-18');
   ok(d1.seed === d2.seed && d1.rivalIndex === d2.rivalIndex && d1.modifier.id === d2.modifier.id, 'daily seed deterministic');
-  ok(d1.rivalIndex >= 0 && d1.rivalIndex < 12, 'daily rival in range');
+  ok(d1.rivalIndex >= 0 && d1.rivalIndex < 24, 'daily rival in range');
   const days = new Set(Array.from({ length: 30 }, (_, i) => dailyChallenge(`2026-12-${String(i + 1).padStart(2, '0')}`).seed));
   ok(days.size === 30, '30 days, 30 distinct seeds');
 }
 // Boss gauntlet: bot duels against every boss finish, bosses are beatable but hard.
 {
-  let bossWins = 0; const N = 160;
+  let bossWins = 0; const N = 320;
+  const bosses = RIVALS.filter((r) => r.boss);
   for (let i = 0; i < N; i++) {
-    const boss = RIVALS[8 + (i % 4)];
+    const boss = bosses[i % bosses.length];
     const r = botDuel(9000 + i * 13, RIVALS[6], boss);
     ok(r.winner === 0 || r.winner === 1, `boss duel ${i} finishes`);
     if (r.winner === 1) bossWins += 1;
   }
   console.log(`boss gauntlet: bosses won ${bossWins}/${N} vs Isolde`);
   ok(bossWins > N * 0.3 && bossWins < N * 0.95, 'bosses hard but not walls');
+}
+
+// --- v3 systems: growth, frostbite, bulwark, harvest, new bosses, new spells ---
+{
+  const s = freshGame();
+  s.players[0].energy = 9;
+  s.players[0].hand = ['ember-39']; // Last Ember 1/1 growth echo
+  playCard(s, 0, 0, 0);
+  endTurn(s); endTurn(s); // back to player turn: growth ticks
+  ok(s.players[0].lanes[0].atk === 2 && s.players[0].lanes[0].hp === 2, 'growth +1/+1 each turn');
+  // Bulwark shrugs off a 1-damage flare entirely.
+  s.players[0].hand = ['ember-22']; // Slag Hound 3/3 bulwark
+  s.players[0].energy = 9;
+  playCard(s, 0, 0, 1);
+  s.lanterns = 5;
+  s.players[0].hand = ['glass-3'];
+  s.players[0].energy = 9;
+  playCard(s, 0, 0, null);
+  ok(s.players[0].lanes[1] && s.players[0].lanes[1].hp === 3, 'bulwark ignores flare damage');
+  ok(s.players[0].lanes[0] && s.players[0].lanes[0].hp === 1, 'non-bulwark takes flare damage');
+}
+{
+  // Frostbite freezes the defender; harvest heals on a kill.
+  const s = freshGame();
+  s.players[0].energy = 9; s.players[0].hp = 20;
+  s.players[0].hand = ['tide-21', 'ember-20']; // Frostbite Crab 2/4, Matchstick Mob 2/2 harvest
+  playCard(s, 0, 0, 0);
+  playCard(s, 0, 0, 1);
+  s.players[0].lanes[0].ready = true;
+  s.players[0].lanes[1].ready = true;
+  s.players[1].lanes[0] = {
+    cardId: 'thorn-10', name: 'Elder Treant', suit: 'thorn', atk: 1, hp: 9, maxHp: 10,
+    keywords: [], text: '', ready: true, shieldUp: false, frozen: 0,
+  };
+  s.players[1].lanes[1] = {
+    cardId: 'ember-0', name: 'Cinder Imp', suit: 'ember', atk: 1, hp: 1, maxHp: 1,
+    keywords: [], text: '', ready: true, shieldUp: false, frozen: 0,
+  };
+  attack(s, 0, 0, { side: 1, lane: 0 });
+  ok(s.players[1].lanes[0].frozen === 1, 'frostbite freezes defender');
+  attack(s, 0, 1, { side: 1, lane: 1 });
+  ok(s.players[1].lanes[1] === null && s.players[0].hp === 23, 'harvest heals 3 on kill');
+}
+{
+  // The four new boss openings land exactly as advertised.
+  const mk = (rival) => {
+    const rng = makeRng(77);
+    return newGame({ rng, playerDeck: STARTER_DECK, rivalDeck: buildDeck(rival.suits, rng), rivalHp: rival.hp, bossRule: rival.boss });
+  };
+  ok(mk(RIVALS[20]).flareDamage === 2, 'pyre king flares deal 2');
+  const frost = mk(RIVALS[21]);
+  ok(frost.players[1].lanes[1] && frost.players[1].lanes[1].keywords.includes('frostbite'), 'frost queen starts with frostbite guard');
+  const tax = mk(RIVALS[22]);
+  endTurn(tax);
+  ok(tax.players[1].maxEnergy === 3, 'taxkeeper starts 2 energy ahead');
+  const census = mk(RIVALS[23]);
+  ok(census.lanterns === 2 && census.players[1].shield === 10 && census.players[1].hand.length === 6, 'grand census opening');
+  // New spell kinds resolve: tax, freezeAll, mendAll, audit.
+  const s = freshGame();
+  s.players[0].energy = 9; s.players[0].hp = 20;
+  const foeHp = s.players[1].hp;
+  s.players[0].hand = ['star-23']; // Star Tax: 3 to rival hero
+  playCard(s, 0, 0, null);
+  ok(s.players[1].hp === foeHp - 3, 'tax spell hits rival hero');
+  s.players[1].lanes[0] = {
+    cardId: 'ember-7', name: 'Furnace Knight', suit: 'ember', atk: 6, hp: 5, maxHp: 5,
+    keywords: [], text: '', ready: true, shieldUp: false, frozen: 0,
+  };
+  s.players[0].hand = ['tide-23']; // Cold Snap: freeze all enemy creatures
+  s.players[0].energy = 9;
+  playCard(s, 0, 0, null);
+  ok(s.players[1].lanes[0].frozen === 1, 'freezeAll freezes the enemy board');
+  s.players[0].hand = ['tide-32']; // Generous Tide: mendAll 3
+  s.players[0].energy = 9;
+  playCard(s, 0, 0, null);
+  ok(s.players[0].hp === 23, 'mendAll heals hero');
+  s.players[0].hand = ['ember-37']; // The Burning Audit: 3 to ALL, draw 2
+  s.players[0].energy = 9;
+  const handBefore = s.players[0].hand.length;
+  playCard(s, 0, 0, null);
+  ok(s.players[1].lanes[0].hp === 2, 'audit damages all creatures');
+  ok(s.players[0].hand.length === handBefore + 1, 'audit draws 2 after casting');
+}
+// Every card in the 252 pool is playable by the AI without throwing:
+// bot duels across all 24 rivals (already above) plus a hero-deck sweep.
+{
+  for (const h of HEROES) {
+    const rng = makeRng(4242);
+    const s = newGame({ rng, playerDeck: h.deck, rivalDeck: buildDeck(RIVALS[23].suits, rng), rivalHp: RIVALS[23].hp, hooks: h.hooks, bossRule: RIVALS[23].boss });
+    let steps = 0;
+    while (s.winner === null && steps++ < 200) {
+      aiTakeTurn(s, s.active, s.active === 0 ? RIVALS[6] : RIVALS[23], rng);
+      if (s.winner === null) endTurn(s);
+    }
+    ok(s.winner === 0 || s.winner === 1, `${h.name} deck finishes a duel vs the census`);
+  }
 }
 
 console.log(`ALL ${checks} CHECKS PASSED`);

@@ -62,7 +62,7 @@ export function newGame(opts) {
   const state = {
     players: [me, foe],
     active: 0, turn: 1, lanterns: 0,
-    flareAt: hooks.flareAt || 6,
+    flareAt: hooks.flareAt || 6, flareDamage: 1,
     hooks, log: [], winner: null, cardsPlayed: [0, 0],
     firstFreeUsed: false, firstSwiftUsed: false, surviveUsed: false,
     stats: { flares: 0, damageDealt: [0, 0], creaturesLost: [0, 0] },
@@ -73,13 +73,24 @@ export function newGame(opts) {
   const boss = opts.bossRule || null;
   if (boss && boss.kind === 'flareAt') state.flareAt = boss.amount;
   state.lanterns = Math.min(
-    (hooks.startLanterns || 0) + (boss && boss.kind === 'lanterns' ? boss.amount : 0),
+    (hooks.startLanterns || 0) + (boss && boss.kind === 'lanterns' ? boss.amount : 0)
+      + (boss && boss.kind === 'lanternShield' ? 2 : 0),
     state.flareAt - 1);
   if (boss && boss.kind === 'guardToken') {
     foe.lanes[1] = makeCreature(TOKENS.bellWarden, state, 1);
     foe.lanes[1].summonedThisTurn = false;
   }
   if (boss && boss.kind === 'shieldHand') {
+    foe.shield += boss.amount;
+    drawCards(state, 1, 1);
+  }
+  if (boss && boss.kind === 'flareDamage') state.flareDamage = boss.amount;
+  if (boss && boss.kind === 'foeEnergy') foe.maxEnergy += boss.amount;
+  if (boss && boss.kind === 'frostToken') {
+    foe.lanes[1] = makeCreature(TOKENS.frostWarden, state, 1);
+    foe.lanes[1].summonedThisTurn = false;
+  }
+  if (boss && boss.kind === 'lanternShield') {
     foe.shield += boss.amount;
     drawCards(state, 1, 1);
   }
@@ -123,6 +134,10 @@ export function startTurn(state, side) {
     if (c.frozen > 0) { c.frozen -= 1; c.ready = false; }
     else c.ready = true;
     c.summonedThisTurn = false;
+    if (c.keywords.includes('growth')) {
+      c.atk += 1; c.hp += 1; c.maxHp += 1;
+      logLine(state, `${c.name} grows to ${c.atk}/${c.hp}.`);
+    }
   }
   if (side === 0 && state.hooks.turnHeal) healHero(state, 0, state.hooks.turnHeal);
   if (!(state.turn === 1 && side === 0)) drawCards(state, side, 1);
@@ -156,6 +171,10 @@ export function damageCreature(state, side, lane, amount, source) {
     c.shieldUp = false;
     logLine(state, `${c.name}'s shield shatters instead of taking ${amount}.`);
     return 0;
+  }
+  if (c.keywords.includes('bulwark')) {
+    amount = Math.max(0, amount - 1);
+    if (amount === 0) { logLine(state, `${c.name}'s bulwark shrugs the hit off.`); return 0; }
   }
   c.hp -= amount;
   if (source && source.venom && c.hp > 0) c.hp = 0;
@@ -202,7 +221,7 @@ export function lightLantern(state, side) {
   state.stats.flares += 1;
   logLine(state, `FLARE! The ${state.flareAt}th lantern ignites the table.`);
   for (let s = 0; s < 2; s++) {
-    const dmg = 1 + (s === 1 ? (state.hooks.flareBonus || 0) : 0);
+    const dmg = state.flareDamage + (s === 1 ? (state.hooks.flareBonus || 0) : 0);
     for (let lane = 0; lane < 3; lane++) damageCreature(state, s, lane, dmg);
   }
   for (let s = 0; s < 2; s++) {
@@ -225,7 +244,7 @@ export function targetKind(card) {
   if (card.type === 'creature') return 'lane';
   if (!card.effect) return 'none';
   switch (card.effect.kind) {
-    case 'dmg': case 'drainBolt': case 'dmgDraw': return 'any';
+    case 'dmg': case 'drainBolt': case 'dmgDraw': case 'dmgIgnite': return 'any';
     case 'freeze': case 'dmgFreeze': case 'freezeShield': case 'shatter': return 'enemyCreature';
     case 'buff': return 'ownCreature';
     default: return 'none';
@@ -401,6 +420,91 @@ export function resolveEffect(state, side, card, target) {
       logLine(state, `${placed} Bone Lantern${placed === 1 ? '' : 's'} rattle awake.`);
       break;
     }
+    case 'dmgIgnite':
+      hitTarget(spellDamage(state, side, amt));
+      if (state.winner === null) lightLantern(state, side);
+      break;
+    case 'igniteBuff':
+      for (let i = 0; i < amt && state.winner === null; i++) lightLantern(state, side);
+      for (const c of state.players[side].lanes) if (c) c.atk += 1;
+      break;
+    case 'summonStoke': case 'summonDraw': {
+      let placed = 0;
+      for (let l = 0; l < 3 && placed < 2; l++) {
+        if (!state.players[side].lanes[l]) {
+          state.players[side].lanes[l] = makeCreature(TOKENS.boneLantern, state, side);
+          placed += 1;
+        }
+      }
+      if (card.effect.kind === 'summonStoke') state.players[side].energy += amt;
+      else drawCards(state, side, 1);
+      break;
+    }
+    case 'tax': damageHero(state, foe, spellDamage(state, side, amt), 'spell'); drawCards(state, side, 1); break;
+    case 'taxHeal':
+      damageHero(state, foe, spellDamage(state, side, amt), 'spell');
+      healHero(state, side, amt);
+      break;
+    case 'taxSnuff':
+      damageHero(state, foe, spellDamage(state, side, amt), 'spell');
+      state.lanterns = Math.max(0, state.lanterns - 1);
+      break;
+    case 'snuffTax':
+      state.lanterns = Math.max(0, state.lanterns - amt);
+      damageHero(state, foe, spellDamage(state, side, 2), 'spell');
+      break;
+    case 'audit':
+      for (let s2 = 0; s2 < 2; s2++) for (let l = 0; l < 3; l++) damageCreature(state, s2, l, spellDamage(state, side, amt));
+      drawCards(state, side, 2);
+      break;
+    case 'auditHeal':
+      for (let l = 0; l < 3; l++) damageCreature(state, foe, l, spellDamage(state, side, amt));
+      healHero(state, side, 5);
+      break;
+    case 'freezeAll':
+      for (let l = 0; l < 3; l++) {
+        const c = state.players[foe].lanes[l];
+        if (c) { c.frozen = 1; c.ready = false; }
+      }
+      drawCards(state, side, 1);
+      break;
+    case 'snuffHeal':
+      state.lanterns = Math.max(0, state.lanterns - amt);
+      healHero(state, side, 4);
+      break;
+    case 'snuffDraw':
+      state.lanterns = Math.max(0, state.lanterns - amt);
+      drawCards(state, side, 2);
+      break;
+    case 'mendAll':
+      healHero(state, side, amt);
+      for (const c of state.players[side].lanes) if (c) c.hp = Math.min(c.maxHp, c.hp + amt);
+      break;
+    case 'harvestBuff':
+      for (const c of state.players[side].lanes) {
+        if (c) { c.atk += amt; c.hp += amt; c.maxHp += amt; }
+      }
+      healHero(state, side, 3);
+      break;
+    case 'vault':
+      drawCards(state, side, amt);
+      state.players[side].shield += amt;
+      break;
+    case 'drawTax':
+      drawCards(state, side, amt);
+      damageHero(state, foe, 1, 'spell');
+      break;
+    case 'mirrorDraw': {
+      let placed = 0;
+      for (let l = 0; l < 3 && placed < 2; l++) {
+        if (!state.players[side].lanes[l]) {
+          state.players[side].lanes[l] = makeCreature(TOKENS.mirrorImage, state, side);
+          placed += 1;
+        }
+      }
+      drawCards(state, side, 1);
+      break;
+    }
     default: break;
   }
 }
@@ -453,6 +557,15 @@ export function attack(state, side, lane, target) {
     if (defThorns && state.players[side].lanes[lane]) {
       damageCreature(state, side, lane, 1);
       logLine(state, `${defName}'s thorns bite back for 1.`);
+    }
+    if (attacker.keywords.includes('frostbite') && state.players[foe].lanes[target.lane]) {
+      state.players[foe].lanes[target.lane].frozen = 1;
+      state.players[foe].lanes[target.lane].ready = false;
+      logLine(state, `${defName} is frostbitten and frozen.`);
+    }
+    if (attacker.keywords.includes('harvest') && !state.players[foe].lanes[target.lane]) {
+      healHero(state, side, 3);
+      logLine(state, `${attacker.name} harvests the fall (+3 health).`);
     }
   }
   if (attacker.keywords.includes('splash')) {

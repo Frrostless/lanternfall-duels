@@ -1,5 +1,5 @@
-// The 12 lantern-keepers you duel (the last 4 are bosses who break the
-// opening rules), the 18-duel campaign road, and 30 relics.
+// The 24 lantern-keepers you duel (8 of them bosses who break the
+// opening rules), the 36-duel campaign road, and 60 relics.
 // Each rival favours two suits; skill is the AI mistake rate (lower is sharper).
 
 export const RIVALS = [
@@ -15,9 +15,21 @@ export const RIVALS = [
   { id: 'widow',  name: 'Widow of the Ninth Bell', title: 'Keeper of the Tolling Rows', suits: ['bone', 'glass'], hp: 37, skill: 0.09, faceBias: 0.25, hue: '#c9b458', taunt: 'The bell has already rung for you.', boss: { kind: 'guardToken', amount: 1, text: 'BOSS RULE: starts with a 2/6 Guard Bell Warden in play.' } },
   { id: 'king',   name: 'King of the Snuffed Court', title: 'Who Shortened the Night', suits: ['bone', 'thorn'], hp: 38, skill: 0.08, faceBias: 0.3, hue: '#8b5cf6', taunt: 'In my court, five lanterns are quite enough.', boss: { kind: 'flareAt', amount: 5, text: 'BOSS RULE: the table flares at 5 lanterns, not 6.' } },
   { id: 'warden', name: 'The Last Warden',     title: 'Who Lights the Final Lantern', suits: ['star', 'bone'], hp: 40, skill: 0.06, faceBias: 0.35, hue: '#f2c14e', taunt: 'Six lanterns. Then we see.', boss: { kind: 'shieldHand', amount: 8, text: 'BOSS RULE: starts with 8 shield and an extra card.' } },
+  { id: 'tamsin', name: 'Tamsin Tollkeeper',  title: 'Keeper of the Second Bridge', suits: ['glass', 'bone'], hp: 26, skill: 0.40, faceBias: 0.25, hue: '#2ec4b6', taunt: 'Two coins. Or one lantern.' },
+  { id: 'rudd',   name: 'Rudd the Kiln-Rat',  title: 'Foreman of the Night Shift',  suits: ['ember', 'thorn'], hp: 29, skill: 0.34, faceBias: 0.5, hue: '#e4572e', taunt: 'The kiln never sleeps. Neither do I.' },
+  { id: 'odile',  name: 'Odile Frostglass',   title: 'Keeper of the Frozen Harbour', suits: ['tide', 'glass'], hp: 31, skill: 0.30, faceBias: 0.2, hue: '#2e86e4', taunt: 'The harbour is glass tonight. Walk carefully.' },
+  { id: 'cassian',name: 'Cassian the Auditor',title: 'Who Counts Every Lantern',    suits: ['star', 'bone'], hp: 32, skill: 0.26, faceBias: 0.3, hue: '#8b5cf6', taunt: 'I have your column open already.' },
+  { id: 'mira',   name: 'Mira Harvesthand',   title: 'Warden of the Last Orchard',  suits: ['thorn', 'ember'], hp: 34, skill: 0.22, faceBias: 0.35, hue: '#3fa34d', taunt: 'Everything ripe gets picked.' },
+  { id: 'juno',   name: 'Juno Bellfounder',   title: 'Keeper of the Casting Pit',   suits: ['bone', 'ember'], hp: 35, skill: 0.18, faceBias: 0.4, hue: '#c9b458', taunt: 'I cast the bell that tolls for you.' },
+  { id: 'severn', name: 'Severn Tidecaller',  title: 'Admiral of the Tenth Wave',   suits: ['tide', 'star'], hp: 36, skill: 0.16, faceBias: 0.45, hue: '#2e86e4', taunt: 'Nine waves were the warning.' },
+  { id: 'wren',   name: 'Wren of Mirrors',    title: 'Keeper of the Second Hall',   suits: ['glass', 'star'], hp: 37, skill: 0.14, faceBias: 0.3, hue: '#2ec4b6', taunt: 'One of me is real. Guess wrong.' },
+  { id: 'pyreking', name: 'The Pyre King',    title: 'Who Doubles Every Flare',     suits: ['ember', 'star'], hp: 38, skill: 0.10, faceBias: 0.5, hue: '#f2992e', taunt: 'My table burns twice as honest.', boss: { kind: 'flareDamage', amount: 2, text: 'BOSS RULE: every flare deals 2 damage, not 1.' } },
+  { id: 'frostqueen', name: 'The Frost Queen', title: 'Who Freezes the Opening',    suits: ['tide', 'glass'], hp: 39, skill: 0.09, faceBias: 0.25, hue: '#7fd4ff', taunt: 'Winter was already seated.', boss: { kind: 'frostToken', amount: 1, text: 'BOSS RULE: starts with a 3/5 Frostbite Guard in play.' } },
+  { id: 'taxkeeper', name: 'The Taxkeeper',   title: 'Who Starts Ahead',            suits: ['bone', 'glass'], hp: 40, skill: 0.08, faceBias: 0.35, hue: '#c9b458', taunt: 'You owe two turns of light.', boss: { kind: 'foeEnergy', amount: 2, text: 'BOSS RULE: starts 2 energy ahead of you.' } },
+  { id: 'census', name: 'The Grand Census',   title: 'Who Counts the Last Lantern', suits: ['star', 'thorn'], hp: 44, skill: 0.05, faceBias: 0.4, hue: '#f2c14e', taunt: 'Everyone is on the list. You are the last line.', boss: { kind: 'lanternShield', amount: 10, text: 'BOSS RULE: 2 lanterns lit, 10 shield, an extra card.' } },
 ];
 
-// Campaign: 3 acts of 6 duels, ending in the 4 rule-breaking bosses.
+// Campaign: 6 acts of 6 duels, ending in the 8 rule-breaking bosses.
 // Rival index + bonus hero health per node.
 export const CAMPAIGN = [
   { rival: 0, bonusHp: 0,  place: 'Lantern Street' },
@@ -34,13 +46,31 @@ export const CAMPAIGN = [
   { rival: 2, bonusHp: 8,  place: 'The Tolling Rows' },
   { rival: 5, bonusHp: 6,  place: 'Cathedral of Ribs' },
   { rival: 6, bonusHp: 6,  place: 'The Lighthouse Stairs' },
+  { rival: 12, bonusHp: 2, place: 'The Second Bridge' },
+  { rival: 13, bonusHp: 4, place: 'The Night Shift Kiln' },
+  { rival: 14, bonusHp: 4, place: 'The Frozen Harbour' },
+  { rival: 15, bonusHp: 4, place: 'The Audit Chamber' },
+  { rival: 16, bonusHp: 6, place: 'The Last Orchard' },
+  { rival: 17, bonusHp: 6, place: 'The Casting Pit' },
+  { rival: 18, bonusHp: 6, place: 'The Tenth Wave' },
+  { rival: 19, bonusHp: 6, place: 'The Second Hall' },
+  { rival: 13, bonusHp: 10, place: 'The Kiln-Rat Returns' },
+  { rival: 14, bonusHp: 10, place: 'The Frozen Census' },
+  { rival: 16, bonusHp: 10, place: 'The Harvest Court' },
+  { rival: 17, bonusHp: 10, place: 'The Bell Foundry' },
+  { rival: 18, bonusHp: 10, place: 'The Drowned Observatory' },
+  { rival: 19, bonusHp: 10, place: 'The Hall of Accounts' },
   { rival: 8, bonusHp: 0,  place: 'Chapel of the Sixth Lantern' },
   { rival: 9, bonusHp: 0,  place: 'The Ninth Bell' },
   { rival: 10, bonusHp: 0, place: 'The Snuffed Court' },
   { rival: 11, bonusHp: 0, place: 'The Final Lantern' },
+  { rival: 20, bonusHp: 0, place: 'The Pyre Court' },
+  { rival: 21, bonusHp: 0, place: 'The Frost Court' },
+  { rival: 22, bonusHp: 0, place: 'The Tax Court' },
+  { rival: 23, bonusHp: 0, place: 'The Grand Census' },
 ];
 
-// 30 relics. hook values are read by engine.newGame / flare resolution.
+// 60 relics. hook values are read by engine.newGame / flare resolution.
 export const RELICS = [
   { id: 'brass-key',   name: 'Brass Key',        text: '+4 max hero health.', hook: { maxHp: 4 } },
   { id: 'oil-flask',   name: 'Oil Flask',        text: 'Start each duel with +1 energy.', hook: { startEnergy: 1 } },
@@ -72,4 +102,34 @@ export const RELICS = [
   { id: 'ember-crown', name: 'Ember Crown',      text: '+2 max health. Your first card each duel costs 0.', hook: { maxHp: 2, firstFree: 1 } },
   { id: 'glass-heart', name: 'Glass Heart',      text: 'Start with 4 shield. Once per duel, survive lethal at 1.', hook: { heroShield: 4, survive: 1 } },
   { id: 'last-match',  name: 'The Last Match',   text: 'Once per duel, survive lethal damage at 1 health.', hook: { survive: 1 } },
+  { id: 'census-seal', name: 'Census Seal',      text: '+8 max hero health.', hook: { maxHp: 8 } },
+  { id: 'double-wick', name: 'Double Wick',      text: 'Start with +2 energy.', hook: { startEnergy: 2 } },
+  { id: 'deep-pockets',name: 'Deep Pockets',     text: 'Draw 2 extra cards at the start.', hook: { startHand: 2 } },
+  { id: 'iron-gate',   name: 'Iron Gate',        text: 'Start with 10 hero shield.', hook: { heroShield: 10 } },
+  { id: 'third-wick',  name: 'Third Wick',       text: 'The flare needs 7 lanterns. +4 health.', hook: { flareAt: 7, maxHp: 4 } },
+  { id: 'hotter-glass',name: 'Hotter Glass',     text: 'Flares deal +2 damage to enemy creatures only.', hook: { flareBonus: 2 } },
+  { id: 'pilgrim-crown',name: 'Pilgrim Crown',   text: '+4 max health, heal 4 after each win.', hook: { maxHp: 4, healOnWin: 4 } },
+  { id: 'ledger-tome', name: 'Ledger Tome',      text: 'Draw a card on flare. +2 health.', hook: { flareDraw: 1, maxHp: 2 } },
+  { id: 'cinder-crown',name: 'Cinder Crown',     text: 'First card costs 0. Start with 4 shield.', hook: { firstFree: 1, heroShield: 4 } },
+  { id: 'tide-crown',  name: 'Tide Crown',       text: '+1 energy, 6 shield, +2 health.', hook: { startEnergy: 1, heroShield: 6, maxHp: 2 } },
+  { id: 'thorn-mail',  name: 'Thorn Mail',       text: 'Your creatures have +0/+2. +2 health.', hook: { creatureHp: 2, maxHp: 2 } },
+  { id: 'star-atlas',  name: 'Star Atlas',       text: 'Draw 1 extra card. Spells deal +1.', hook: { startHand: 1, spellBonus: 1 } },
+  { id: 'bone-bell',   name: 'Bone Bell',        text: 'Heal 2 on Bone cards. +2 health.', hook: { boneHeal: 2, maxHp: 2 } },
+  { id: 'prism-crown', name: 'Prism Crown',      text: 'Your spells deal +2 damage.', hook: { spellBonus: 2 } },
+  { id: 'ember-throne',name: 'Ember Throne',     text: 'Heal 2 at the start of your turn.', hook: { turnHeal: 2 } },
+  { id: 'glass-boots', name: 'Glass Boots',      text: 'First creature has Swift. Draw 1 extra.', hook: { firstSwift: 1, startHand: 1 } },
+  { id: 'wardens-crown',name: "Warden's Crown",  text: '+8 max health. Flares heal you for 3.', hook: { maxHp: 8, flareHeal: 3 } },
+  { id: 'flare-crown', name: 'Flare Crown',      text: 'Your creatures have +1 attack. +2 health.', hook: { creatureAtk: 1, maxHp: 2 } },
+  { id: 'ashen-canopy',name: 'Ashen Canopy',     text: 'Flares give you 5 hero shield.', hook: { flareShield: 5 } },
+  { id: 'prelit-row',  name: 'The Prelit Row',   text: 'Start with 3 lanterns already lit.', hook: { startLanterns: 3 } },
+  { id: 'bell-crown',  name: 'Bell Crown',       text: '+4 health. Draw a card on flare.', hook: { maxHp: 4, flareDraw: 1 } },
+  { id: 'kiln-throne', name: 'Kiln Throne',      text: '+1 energy. Heal 2 each turn.', hook: { startEnergy: 1, turnHeal: 2 } },
+  { id: 'mirror-crown',name: 'Mirror Crown',     text: 'Start with 10 shield. Creatures +0/+1.', hook: { heroShield: 10, creatureHp: 1 } },
+  { id: 'star-throne', name: 'Star Throne',      text: 'Draw 2 extra cards at the start.', hook: { startHand: 2 } },
+  { id: 'bone-throne', name: 'Bone Throne',      text: 'Heal 3 whenever you play a Bone card.', hook: { boneHeal: 3 } },
+  { id: 'thorn-throne',name: 'Thorn Throne',     text: 'Your creatures have +1/+2.', hook: { creatureAtk: 1, creatureHp: 2 } },
+  { id: 'tide-throne', name: 'Tide Throne',      text: 'Flare needs 7 lanterns. +1 energy.', hook: { flareAt: 7, startEnergy: 1 } },
+  { id: 'ember-sceptre',name: 'Ember Sceptre',   text: '+4 health. First card costs 0.', hook: { maxHp: 4, firstFree: 1 } },
+  { id: 'glass-throne',name: 'Glass Throne',     text: 'Start with 8 shield. Survive lethal once.', hook: { heroShield: 8, survive: 1 } },
+  { id: 'final-match', name: 'The Final Match',  text: 'Survive lethal once. +4 max health.', hook: { survive: 1, maxHp: 4 } },
 ];

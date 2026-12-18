@@ -291,7 +291,7 @@ function onEndTurn() {
 
 // ---------- screens ----------
 function titleScreen() {
-  const fanIds = ['ember-19', 'glass-19', 'star-19', 'thorn-19', 'bone-19', 'tide-19'];
+  const fanIds = ['ember-41', 'glass-41', 'star-41', 'thorn-41', 'bone-41', 'tide-41'];
   const fan = fanIds.map((id, i) =>
     `<div style="transform:rotate(${(i - 2.5) * 7}deg) translateY(${Math.abs(i - 2.5) * 9}px)">${cardHtml(CARD_BY_ID[id], { small: true })}</div>`).join('');
   const daily = dailyChallenge(todayStr());
@@ -302,34 +302,39 @@ function titleScreen() {
     <h1 class="logo">✦ LANTERNFALL ✦</h1>
     <p class="governance">Every card either duelist plays lights one <b>shared lantern</b> —
       the <b>6th card anyone plays burns every creature alive</b>. So the cheapest card
-      on the table is a weapon, and the last 4 keepers <b>break the opening rules</b>.</p>
+      on the table is a weapon, and <b>8 of the 24 keepers break the opening rules</b>.</p>
     <div class="count-chips">
-      <div class="chip">120 <span>cards</span></div>
-      <div class="chip">12 <span>keywords</span></div>
-      <div class="chip">12 <span>keepers · 4 bosses</span></div>
-      <div class="chip">18 <span>campaign duels</span></div>
-      <div class="chip">30 <span>relics</span></div>
-      <div class="chip">24 <span>achievements</span></div>
-      <div class="chip">3 <span>heroes</span></div>
+      <div class="chip">252 <span>cards</span></div>
+      <div class="chip">16 <span>keywords</span></div>
+      <div class="chip">24 <span>keepers · 8 bosses</span></div>
+      <div class="chip">36 <span>campaign duels</span></div>
+      <div class="chip">60 <span>relics</span></div>
+      <div class="chip">48 <span>achievements</span></div>
+      <div class="chip">6 <span>heroes</span></div>
+      <div class="chip">7 <span>modes</span></div>
     </div>
     <div class="hero-row"><span class="hint">Play as:</span>${heroes}
       <span class="hint">${currentHero().passive}</span></div>
     <div class="mode-grid">
       <button class="mode-card" data-action="campaign"><span class="big">🗺️</span><h3>Campaign</h3>
-        <p>Climb the 18-duel road through 4 rule-breaking bosses. Win relics and cards; your deck grows. ${G.campaign.node > 0 ? `Progress: duel ${Math.min(G.campaign.node + 1, 18)}/18.` : ''}</p></button>
+        <p>Climb the 36-duel road through 8 rule-breaking bosses. Win relics and cards; your deck grows. ${G.campaign.node > 0 ? `Progress: duel ${Math.min(G.campaign.node + 1, 36)}/36.` : ''}</p></button>
       <button class="mode-card" data-action="quick"><span class="big">⚔️</span><h3>Quick Duel</h3>
-        <p>Pick any of the 12 lantern-keepers — bosses included — and duel now.</p></button>
+        <p>Pick any of the 24 lantern-keepers — 8 bosses included — and duel now.</p></button>
       <button class="mode-card" data-action="daily"><span class="big">📅</span><h3>Daily Seed</h3>
         <p>Today (${daily.date}): <b>${dailyRival.name}</b>. ${daily.modifier.name} — ${daily.modifier.text}</p></button>
       <button class="mode-card" data-action="draft"><span class="big">🃏</span><h3>Draft</h3>
-        <p>Draft 18 cards from the 120, one pick of three at a time, then climb a 5-duel ladder.</p></button>
+        <p>Draft 24 cards from the 252, one pick of three at a time, then climb a 7-duel ladder.</p></button>
+      <button class="mode-card" data-action="bossrush"><span class="big">👑</span><h3>Boss Rush</h3>
+        <p>All 8 rule-breaking bosses, back to back. One deck, no mercy, double flares and frozen openings included.</p></button>
+      <button class="mode-card" data-action="sealed"><span class="big">🎲</span><h3>Sealed</h3>
+        <p>Open a random 24-card deck from the 252 and climb a 7-duel ladder with whatever fate dealt you.</p></button>
       <button class="mode-card" data-action="endless"><span class="big">♾️</span><h3>Endless Ladder</h3>
-        <p>Keep winning and the keepers keep getting stronger. How long is your streak?</p></button>
+        <p>Keep winning and the 24 keepers keep getting stronger. How long is your streak?</p></button>
       <button class="mode-card" data-action="achievements"><span class="big">🏆</span><h3>Achievements</h3>
-        <p>${G.meta.unlocked.length}/24 unlocked. Flares survived, bosses broken, roads lit.</p></button>
+        <p>${G.meta.unlocked.length}/48 unlocked. Flares survived, bosses broken, roads lit.</p></button>
     </div>
     <div class="menu-row">
-      <button class="btn ghost" data-action="collection">Card Collection (120)</button>
+      <button class="btn ghost" data-action="collection">Card Collection (252)</button>
       <button class="btn ghost" data-action="help">How to Play</button>
       <button class="btn ghost" data-action="mute">${isMuted() ? '🔇 Sound Off' : '🔊 Sound On'}</button>
     </div>
@@ -345,7 +350,7 @@ function achievementsScreen() {
       <div><b>${a.name}</b><p>${a.text}</p><small>${cur}/${a.goal}</small></div></div>`;
   }).join('');
   return `<div class="screen" style="justify-content:flex-start">
-    <h1 class="logo" style="font-size:46px">Achievements — ${G.meta.unlocked.length}/24</h1>
+    <h1 class="logo" style="font-size:46px">Achievements — ${G.meta.unlocked.length}/48</h1>
     <div class="ach-grid">${items}</div>
     <div class="menu-row"><button class="btn ghost" data-action="title">Back</button></div>
   </div>`;
@@ -365,10 +370,14 @@ function helpScreen() {
       <li>Creatures cannot attack the turn they are played unless they have <b>Swift</b>.
       <b>Rally</b> creatures grow when the table flares, <b>Thorns</b> bite attackers back,
       and <b>Pierce</b> carries excess damage into the hero.</li>
-      <li>The last 4 keepers are <b>bosses who break the opening rules</b>: pre-lit lanterns,
-      a Guard already in play, a flare at 5 lanterns, or shield plus an extra card.</li>
-      <li>Three <b>heroes</b> bring their own 24-card decks and passives; the <b>Daily Seed</b>
-      deals everyone the same rival and rule twist each day; 24 <b>achievements</b> track it all.</li>
+      <li>8 of the 24 keepers are <b>bosses who break the opening rules</b>: pre-lit lanterns,
+      a Guard already in play, a flare at 5 lanterns, shield plus an extra card, flares that
+      deal 2, a Frostbite Guard, a 2-energy head start, or the Grand Census itself.</li>
+      <li><b>Growth</b> creatures swell each turn, <b>Frostbite</b> freezes what it bites,
+      <b>Bulwark</b> shrugs off 1 damage from every hit, and <b>Harvest</b> heals you when it kills.</li>
+      <li>Six <b>heroes</b> bring their own 24-card decks and passives; the <b>Daily Seed</b>
+      deals everyone the same rival and rule twist each day; 48 <b>achievements</b> track it all.
+      Seven modes: Campaign, Quick Duel, Daily Seed, Draft, Boss Rush, Sealed, Endless.</li>
       <li>Keys: <kbd>1</kbd>–<kbd>9</kbd> select a card, <kbd>Enter</kbd> end turn, <kbd>Esc</kbd> cancel.</li>
     </ul>
     <div class="kw-grid">${keywordHelpHtml()}</div>
@@ -385,7 +394,7 @@ function rivalsScreen() {
     </button>`).join('');
   return `<div class="screen">
     <h1 class="logo" style="font-size:52px">Choose Your Keeper</h1>
-    <p class="governance">Twelve rivals, twelve temperaments. The last four are bosses who break the opening rules.</p>
+    <p class="governance">Twenty-four rivals, twenty-four temperaments. Eight are bosses who break the opening rules.</p>
     <div class="mode-grid">${cards}</div>
     <div class="menu-row"><button class="btn ghost" data-action="title">Back</button></div>
   </div>`;
@@ -404,9 +413,9 @@ function campaignScreen() {
   const relics = c.relics.map((id) => `<span class="relic-tag">✦ ${RELICS.find((r) => r.id === id).name}</span>`).join(' ');
   return `<div class="screen">
     <h1 class="logo" style="font-size:52px">The Lantern Road</h1>
-    <p class="governance">18 duels, 3 acts, 4 rule-breaking bosses, one final lantern. ${done ? 'You have lit them all.' : `Next: <b>${next.place}</b> — ${rival.name}, ${rival.title} (♥ ${rival.hp + next.bonusHp}).`}</p>
+    <p class="governance">36 duels, 6 acts, 8 rule-breaking bosses, one final census. ${done ? 'You have lit them all.' : `Next: <b>${next.place}</b> — ${rival.name}, ${rival.title} (♥ ${rival.hp + next.bonusHp}).`}</p>
     <div class="road">${nodes}</div>
-    <p class="hint">Deck: ${c.deck.length} cards · Relics: ${c.relics.length}/30 · Duels won: ${c.wins}</p>
+    <p class="hint">Deck: ${c.deck.length} cards · Relics: ${c.relics.length}/60 · Duels won: ${c.wins}</p>
     <div class="relic-row" style="justify-content:center;margin-top:8px">${relics || '<span class="hint">No relics yet — win a duel to claim one.</span>'}</div>
     <div class="menu-row">
       ${done ? '' : `<button class="btn" data-action="campaign-duel">Duel ${c.node + 1}: ${next.place}</button>`}
@@ -424,8 +433,8 @@ function draftScreen() {
   for (const id of d.picked) suitCounts[CARD_BY_ID[id].suit] = (suitCounts[CARD_BY_ID[id].suit] || 0) + 1;
   const summary = Object.entries(suitCounts).map(([s, n]) => `${SUITS[s].name} ×${n}`).join(' · ') || 'nothing yet';
   return `<div class="screen">
-    <h1 class="logo" style="font-size:52px">Draft — Pick ${d.picked.length + 1} of 18</h1>
-    <p class="governance">Take one card. Then climb a 5-duel ladder with what you built. Drafted so far: <b>${summary}</b></p>
+    <h1 class="logo" style="font-size:52px">Draft — Pick ${d.picked.length + 1} of 24</h1>
+    <p class="governance">Take one card. Then climb a 7-duel ladder with what you built. Drafted so far: <b>${summary}</b></p>
     <div class="pick-row">${picks}</div>
     <div class="menu-row"><button class="btn ghost" data-action="title">Abandon Draft</button></div>
   </div>`;
@@ -441,7 +450,7 @@ function pickScreen() {
     }).join('');
     return `<div class="screen">
       <h1 class="logo" style="font-size:52px">Claim a Relic</h1>
-      <p class="governance">One of 30 relics joins your campaign for good. Choose well.</p>
+      <p class="governance">One of 60 relics joins your campaign for good. Choose well.</p>
       <div class="pick-row">${options}</div></div>`;
   }
   const options = p.options.map((id) =>
@@ -455,12 +464,12 @@ function pickScreen() {
 function collectionScreen() {
   const suits = ['all', ...Object.keys(SUITS)];
   const filters = suits.map((s) =>
-    `<button class="filter-btn ${G.collectionSuit === s ? 'on' : ''}" data-action="filter" data-suit="${s}">${s === 'all' ? 'All 120' : SUITS[s].name}</button>`).join('');
+    `<button class="filter-btn ${G.collectionSuit === s ? 'on' : ''}" data-action="filter" data-suit="${s}">${s === 'all' ? 'All 252' : SUITS[s].name}</button>`).join('');
   const cards = CARDS
     .filter((c) => G.collectionSuit === 'all' || c.suit === G.collectionSuit)
     .map((c) => cardHtml(c, { small: true })).join('');
   return `<div class="screen" style="justify-content:flex-start">
-    <h1 class="logo" style="font-size:46px">The 120 Cards</h1>
+    <h1 class="logo" style="font-size:46px">The 252 Cards</h1>
     <div class="filter-row" style="margin-top:12px">${filters}</div>
     <div class="collection">${cards}</div>
     <div class="menu-row"><button class="btn ghost" data-action="title">Back</button></div>
@@ -508,7 +517,9 @@ function duelScreen() {
   const relicTags = (relics || []).map((id) =>
     `<span class="relic-tag">✦ ${RELICS.find((r) => r.id === id).name}</span>`).join('');
   const modeLabel = mode === 'campaign' ? `Campaign · ${place}`
-    : mode === 'draft' ? `Draft Ladder · Duel ${streak + 1}/5`
+    : mode === 'draft' ? `Draft Ladder · Duel ${streak + 1}/7`
+    : mode === 'bossrush' ? `Boss Rush · Boss ${streak + 1}/8`
+    : mode === 'sealed' ? `Sealed Ladder · Duel ${streak + 1}/7`
     : mode === 'endless' ? `Endless Ladder · Streak ${streak}`
     : mode === 'daily' ? `Daily Seed · ${place}`
     : 'Quick Duel';
@@ -550,7 +561,7 @@ function duelScreen() {
 
 function endScreen() {
   const r = G.lastResult;
-  const fan = ['ember-19', 'star-19', 'glass-19'].map((id) => cardHtml(CARD_BY_ID[id], { small: true })).join('');
+  const fan = ['ember-41', 'star-41', 'glass-41'].map((id) => cardHtml(CARD_BY_ID[id], { small: true })).join('');
   const newAch = (r.newAchievements || []).map((id) => {
     const a = ACHIEVEMENTS.find((x) => x.id === id);
     return a ? `<div class="chip">🏆 ${a.name}</div>` : '';
@@ -561,9 +572,17 @@ function endScreen() {
       ? `<button class="btn" data-action="campaign-reward">Claim Your Reward</button>`
       : `<button class="btn" data-action="campaign">Back to the Road</button>`;
   } else if (r.mode === 'draft') {
-    nextButtons = r.won && G.duel.streak < 4
+    nextButtons = r.won && G.duel.streak < 6
       ? `<button class="btn" data-action="draft-next">Next Ladder Duel</button>`
       : `<button class="btn" data-action="draft">Draft Again</button>`;
+  } else if (r.mode === 'bossrush') {
+    nextButtons = r.won && G.duel.streak < 7
+      ? `<button class="btn" data-action="bossrush-next">Next Boss (${G.duel.streak + 2}/8)</button>`
+      : `<button class="btn" data-action="bossrush">Boss Rush Again</button>`;
+  } else if (r.mode === 'sealed') {
+    nextButtons = r.won && G.duel.streak < 6
+      ? `<button class="btn" data-action="sealed-next">Next Sealed Duel</button>`
+      : `<button class="btn" data-action="sealed">Open a New Sealed Deck</button>`;
   } else if (r.mode === 'endless') {
     nextButtons = r.won
       ? `<button class="btn" data-action="endless-next">Streak ${G.duel.streak + 1} — Keep Going</button>`
@@ -636,6 +655,25 @@ function draftLadderDuel(streak) {
   while (deck.length < 24) deck.push(fillers[deck.length % fillers.length]);
   startDuel({ rival, mode: 'draft', playerDeck: deck, streak, bonusHp: streak * 2 });
 }
+const BOSS_RUSH = [8, 9, 10, 11, 20, 21, 22, 23];
+function bossRushDuel(streak) {
+  startDuel({ rival: RIVALS[BOSS_RUSH[streak]], mode: 'bossrush', playerDeck: currentHero().deck, streak });
+}
+function sealedDeck() {
+  const pool = shuffle(CARDS.filter((c) => c.cost <= 8), rng);
+  const deck = [];
+  const counts = {};
+  for (const c of pool) {
+    if (deck.length >= 24) break;
+    counts[c.id] = (counts[c.id] || 0) + 1;
+    if (counts[c.id] <= 2) deck.push(c.id);
+  }
+  return deck;
+}
+function sealedDuel(streak, deck) {
+  const rival = { ...RIVALS[Math.min(streak * 3 + 2, RIVALS.length - 1)] };
+  startDuel({ rival, mode: 'sealed', playerDeck: deck || G.sealedDeck || sealedDeck(), streak, bonusHp: streak * 2 });
+}
 function endlessDuel(streak) {
   const base = RIVALS[streak % RIVALS.length];
   const rival = { ...base, hp: base.hp + Math.floor(streak / RIVALS.length) * 4 + streak, skill: Math.max(0.05, base.skill - streak * 0.02) };
@@ -688,11 +726,15 @@ app.addEventListener('click', (event) => {
     case 'draft-pick': {
       G.draft.picked.push(el.dataset.id);
       sfx.play();
-      if (G.draft.picked.length >= 18) draftLadderDuel(0);
+      if (G.draft.picked.length >= 24) draftLadderDuel(0);
       else { G.draft.options = draftOptions(); render(); }
       break;
     }
     case 'draft-next': draftLadderDuel(G.duel.streak + 1); break;
+    case 'bossrush': bossRushDuel(0); break;
+    case 'bossrush-next': bossRushDuel(G.duel.streak + 1); break;
+    case 'sealed': G.sealedDeck = sealedDeck(); sealedDuel(0, G.sealedDeck); break;
+    case 'sealed-next': sealedDuel(G.duel.streak + 1, G.sealedDeck); break;
     case 'endless': endlessDuel(0); break;
     case 'endless-next': endlessDuel(G.duel.streak + 1); break;
     case 'hand': onHandCard(i); break;

@@ -1,4 +1,4 @@
-// Lanternfall card pool: 120 original cards, 6 suits of 20.
+// Lanternfall card pool: 252 original cards, 6 suits of 42.
 // Tuple shape: [name, cost, attack, health, keywords, rulesText, effect]
 // attack/health are null for spells. effect is [kind, amount] for spells and
 // targeted battlecries; kinds are resolved in engine.js resolveEffect().
@@ -25,6 +25,10 @@ export const KEYWORDS = {
   rally:  'Rally — gains +1 attack whenever the table flares.',
   thorns: 'Thorns — deals 1 damage back to anything that attacks it.',
   pierce: 'Pierce — excess damage when it destroys a creature hits the hero.',
+  growth: 'Growth — gains +1/+1 at the start of your turn.',
+  frostbite: 'Frostbite — creatures it attacks are frozen.',
+  bulwark: 'Bulwark — takes 1 less damage from every hit.',
+  harvest: 'Harvest — heals your hero for 3 when it destroys a creature.',
 };
 
 const RAW = {
@@ -162,6 +166,155 @@ const RAW = {
   ],
 };
 
+// The second census: 22 more cards per suit (132), built around the four
+// new keywords — Growth, Frostbite, Bulwark, Harvest — and lantern spells.
+const RAW2 = {
+  ember: [
+    ['Matchstick Mob', 1, 2, 2, ['harvest'], 'They light each other.'],
+    ['Furnace Apprentice', 2, 2, 3, ['kindle', 'growth'], 'Every shift, a little taller.'],
+    ['Slag Hound', 2, 3, 3, ['bulwark'], 'Half dog, half kiln wall.'],
+    ['Backdraft', 3, null, null, [], 'Deal 3 damage to any target. Light a lantern.', ['dmgIgnite', 3]],
+    ['Cinder Cartographer', 3, 3, 4, ['echo', 'rally'], 'Maps streets by what burned.'],
+    ['Pyre Accountant', 3, 4, 3, ['harvest'], 'Every loss, itemised. Every gain, his.'],
+    ['Kiln Widow', 4, 4, 5, ['thorns', 'bulwark'], 'The kiln took her husband. She kept the kiln.'],
+    ['Ember Census-Taker', 4, 5, 4, ['rally', 'pierce'], 'Knocks once. Counts twice.'],
+    ['Stoke the Rows', 2, null, null, [], 'Light 2 lanterns. Your creatures gain +1 attack.', ['igniteBuff', 2]],
+    ['Ashen Harvester', 5, 5, 6, ['harvest', 'drain'], 'It reaps what the flare sowed.'],
+    ['Bellows Saint', 5, 4, 8, ['guard', 'growth'], 'Breathes in. Grows. Breathes out.'],
+    ['Wildfire Herald', 6, 7, 6, ['splash', 'rally'], 'It does not knock.'],
+    ['Second Kiln', 4, null, null, [], 'Summon two 2/2 Bone Lanterns. Gain 1 energy.', ['summonStoke', 1]],
+    ['Cinder Colossus', 7, 8, 8, ['bulwark'], 'A mountain that learned arson.'],
+    ['Phoenix Accountant', 6, 6, 6, ['swift', 'harvest'], 'Dies on the books. Rises off them.'],
+    ['Flare Tax', 2, null, null, [], 'Deal 2 damage to the rival hero. Draw a card.', ['tax', 2]],
+    ['Ember Matriarch', 7, 7, 9, ['guard', 'rally'], 'All these fires are her children.'],
+    ['The Burning Audit', 8, null, null, [], 'Deal 3 damage to ALL creatures. Draw 2.', ['audit', 3]],
+    ['Soot Dragon', 8, 9, 8, ['splash', 'bulwark'], 'It coughs whole chimneys.'],
+    ['Last Ember', 1, 1, 1, ['growth', 'echo'], 'Do not let it go out.'],
+    ['Kiln King', 9, 10, 10, ['rally', 'bulwark'], 'His crown is a chimney.'],
+    ['The Ninth Lantern', 9, 9, 12, ['guard', 'harvest'], 'Nobody admits lighting it.'],
+  ],
+  tide: [
+    ['Puddle Accountant', 1, 1, 3, ['harvest'], 'Every drop, accounted.'],
+    ['Frostbite Crab', 2, 2, 4, ['frostbite'], 'Its claws remember winter.'],
+    ['Harbour Lantern', 2, 1, 5, ['guard', 'echo'], 'Ships steer by it. So do debts.'],
+    ['Cold Snap', 3, null, null, [], 'Freeze all enemy creatures. Draw a card.', ['freezeAll', 1]],
+    ['Tide Cartographer', 3, 3, 4, ['echo', 'growth'], 'The coast moves. So does her map.'],
+    ['Drowned Census', 4, 4, 6, ['drain', 'harvest'], 'It counts the ones the sea kept.'],
+    ['Breakwater Saint', 4, 3, 8, ['guard', 'bulwark'], 'The wave breaks. She invoices it.'],
+    ['Riptide Accountant', 3, 4, 3, ['pierce', 'harvest'], 'Fast water, faster books.'],
+    ['Snuff the Harbour', 2, null, null, [], 'Snuff 2 lanterns. Heal your hero for 4.', ['snuffHeal', 2]],
+    ['Lantern Leviathan', 6, 6, 9, ['rally', 'bulwark'], 'A lighthouse that decided to swim.'],
+    ['Frostbite Eel', 4, 5, 3, ['frostbite', 'swift'], 'Cold travels fast.'],
+    ['The Drowned Bell', 5, 5, 7, ['guard', 'thorns'], 'It tolls underwater. You hear it anyway.'],
+    ['Generous Tide', 3, null, null, [], 'Heal your hero and creatures for 3.', ['mendAll', 3]],
+    ['Maelstrom Widow', 6, 7, 6, ['splash', 'frostbite'], 'She married the whirlpool. It left.'],
+    ['Harbour Census', 5, 4, 7, ['echo', 'harvest'], 'Every ship. Every lantern. Every name.'],
+    ['Undertow Tax', 2, null, null, [], 'Deal 2 damage to the rival hero. Snuff a lantern.', ['taxSnuff', 2]],
+    ['Grandmother Wave', 8, 8, 11, ['drain', 'bulwark'], 'She has carried every harbour home.'],
+    ['The Tenth Wave', 9, null, null, [], 'Deal 5 damage to all enemy creatures. Draw 2.', ['wave', 5]],
+    ['Frost Lanternfish', 5, 5, 6, ['frostbite', 'echo'], 'Its light is cold and exact.'],
+    ['Puddle King', 1, 2, 2, ['growth'], 'Sovereign of six inches of water.'],
+    ['Tide Empress', 9, 9, 12, ['guard', 'drain'], 'The sea kneels in shifts.'],
+    ['The Sunken Census', 8, 8, 10, ['harvest', 'rally'], 'The deep keeps its own ledger.'],
+  ],
+  thorn: [
+    ['Seed Accountant', 1, 1, 2, ['harvest', 'kindle'], 'Compound interest, but acorns.'],
+    ['Frostbite Briar', 2, 2, 3, ['frostbite', 'venom'], 'Winter has thorns too.'],
+    ['Moss Census', 2, 2, 4, ['echo', 'growth'], 'It counts the stones. Slowly.'],
+    ['Root Tax', 2, null, null, [], 'Deal 2 damage to the rival hero. Heal 2.', ['taxHeal', 2]],
+    ['Hedge Accountant', 3, 3, 4, ['harvest'], 'The hedge pays dividends.'],
+    ['Bramble Saint', 4, 3, 8, ['guard', 'bulwark'], 'Saint of fences and patience.'],
+    ['Pollen Census-Taker', 3, 4, 3, ['rally', 'splash'], 'Sneezes are signatures.'],
+    ['Old Growth', 5, 4, 9, ['growth', 'guard'], 'It was old when the road was young.'],
+    ['Wild Harvest', 3, null, null, [], 'Give your creatures +2/+2. Heal 3.', ['harvestBuff', 2]],
+    ['Venom Harvester', 5, 5, 6, ['venom', 'harvest'], 'The garden pays in full.'],
+    ['Thorn Matriarch', 6, 6, 8, ['thorns', 'bulwark'], 'Every hedge is her daughter.'],
+    ['Stag of Last Light', 6, 7, 6, ['swift', 'rally'], 'Dusk, with antlers.'],
+    ['Seed Vault', 4, null, null, [], 'Summon two 2/2 Bone Lanterns. Heal 4.', ['summonHeal', 4]],
+    ['Heartwood Accountant', 7, 7, 10, ['guard', 'harvest'], 'The forest audits itself.'],
+    ['Frost Bloom Witch', 4, 4, 5, ['frostbite', 'echo'], 'She blooms in January, on purpose.'],
+    ['Bramble Tax', 3, null, null, [], 'Snuff 2 lanterns. Deal 2 to the rival hero.', ['snuffTax', 2]],
+    ['Orchard King', 8, 8, 11, ['guard', 'growth'], 'His crown is grafted on.'],
+    ['The Green Audit', 8, null, null, [], 'Your creatures gain +3/+3.', ['buffAll', 3]],
+    ['Colossus of Roots', 9, 10, 13, ['bulwark', 'splash'], 'The hill decided to walk.'],
+    ['First Seed', 1, 1, 3, ['growth'], 'Everything since is interest.'],
+    ['Thorn Empress', 9, 9, 12, ['thorns', 'rally'], 'The hedge has a throne now.'],
+    ['The Final Orchard', 8, 8, 11, ['harvest', 'guard'], 'Every apple is a headstone.'],
+  ],
+  star: [
+    ['Comet Accountant', 1, 2, 2, ['harvest'], 'It audits orbits.'],
+    ['Frost Star', 2, 2, 3, ['frostbite', 'shield'], 'Cold light, exact edges.'],
+    ['Omen Census', 2, 2, 4, ['echo', 'growth'], 'The sky keeps lists.'],
+    ['Star Tax', 2, null, null, [], 'Deal 3 damage to the rival hero.', ['tax', 3]],
+    ['Astral Harvester', 4, 4, 5, ['harvest', 'drain'], 'It reaps constellations.'],
+    ['Eclipse Saint', 5, 5, 7, ['shield', 'bulwark'], 'She keeps the dark hours, all of them.'],
+    ['Void Census-Taker', 4, 5, 4, ['pierce', 'echo'], 'Counts stars. Then counts you.'],
+    ['Nebula Matriarch', 6, 6, 9, ['drain', 'growth'], 'Mother of slow light.'],
+    ['Snuff the Census', 3, null, null, [], 'Snuff 3 lanterns. Draw 2 cards.', ['snuffDraw', 3]],
+    ['Constellation Accountant', 5, 5, 6, ['harvest', 'shield'], 'Every star, a line item.'],
+    ['Frostbite Comet', 4, 5, 3, ['frostbite', 'swift'], 'Winter, arriving at speed.'],
+    ['Eventide Matriarch', 7, 7, 9, ['splash', 'rally'], 'Dusk keeps her appointments.'],
+    ['Astral Vault', 4, null, null, [], 'Draw 3 cards. Gain 3 hero shield.', ['vault', 3]],
+    ['Supernova Accountant', 7, 8, 7, ['rally', 'harvest'], 'The explosion balances.'],
+    ['The Astronomer\'s Widow', 6, 6, 7, ['echo', 'bulwark'], 'She finished his charts. And his rivals.'],
+    ['Falling Tax', 3, null, null, [], 'Deal 2 damage to any target. Light a lantern.', ['dmgIgnite', 2]],
+    ['Void Empress', 9, 10, 10, ['shield', 'pierce'], 'The dark has a throne.'],
+    ['The Star Audit', 8, null, null, [], 'Deal 4 damage to ALL creatures.', ['dmgAllBoth', 4]],
+    ['Last Comet', 8, 9, 8, ['swift', 'splash'], 'It will not pass again.'],
+    ['First Star', 1, 1, 2, ['growth', 'shield'], 'The first entry in the ledger.'],
+    ['Constellation King', 9, 10, 11, ['rally', 'bulwark'], 'The night agreed on a shape. Then a king.'],
+    ['The Final Constellation', 9, 9, 12, ['harvest', 'shield'], 'When it sets, the audit ends.'],
+  ],
+  bone: [
+    ['Grave Accountant', 1, 1, 2, ['harvest', 'echo'], 'Death and taxes. He does both.'],
+    ['Frostbite Skeleton', 2, 3, 2, ['frostbite'], 'Cold hands. Colder.'],
+    ['Crypt Census', 2, 2, 4, ['echo', 'growth'], 'Every niche, a name.'],
+    ['Funeral Tax', 2, null, null, [], 'Deal 2 damage to the rival hero. Heal 2.', ['taxHeal', 2]],
+    ['Bell Harvester', 4, 4, 5, ['harvest', 'rally'], 'Every toll, a harvest.'],
+    ['Ossuary Saint', 5, 4, 8, ['guard', 'bulwark'], 'Saint of quiet rows.'],
+    ['Grave Census-Taker', 4, 5, 4, ['pierce', 'harvest'], 'Knocks on coffins. Counts answers.'],
+    ['Widow of the Last Bell', 6, 6, 7, ['venom', 'echo'], 'She rings for everyone. Twice.'],
+    ['Rattle the Census', 4, null, null, [], 'Summon two 2/2 Bone Lanterns. Draw a card.', ['summonDraw', 2]],
+    ['Cathedral Accountant', 6, 5, 10, ['guard', 'harvest'], 'The ribs keep books.'],
+    ['Frostbite Revenant', 4, 5, 3, ['frostbite', 'thorns'], 'It came back cold.'],
+    ['Undertaker\'s Heir', 6, 7, 6, ['drain', 'harvest'], 'Everyone meets her eventually too.'],
+    ['Bone Vault', 3, null, null, [], 'Heal your hero for 8. Draw a card.', ['heal', 8]],
+    ['Snuffed Matriarch', 7, 7, 9, ['guard', 'drain'], 'She ruled the dark before the king.'],
+    ['Bell Colossus', 8, 7, 12, ['guard', 'thorns'], 'A bell that walks to work.'],
+    ['Grave Tax', 3, null, null, [], 'Snuff 2 lanterns. Deal 2 to the rival hero.', ['snuffTax', 2]],
+    ['King of the Lit Court', 9, 10, 10, ['rally', 'guard'], 'He relit what his brother snuffed.'],
+    ['The Bone Audit', 8, null, null, [], 'Deal 3 damage to all enemy creatures. Heal 5.', ['auditHeal', 3]],
+    ['Cathedral Dragon', 8, 9, 9, ['splash', 'bulwark'], 'Ribs, wings, opinions.'],
+    ['First Grave', 1, 2, 2, ['growth'], 'The first entry. Still growing.'],
+    ['Empress of Bells', 9, 9, 12, ['thorns', 'harvest'], 'Every bell in the city answers her.'],
+    ['The Final Census', 9, 10, 12, ['guard', 'harvest'], 'It counts everyone. Then it closes the book.'],
+  ],
+  glass: [
+    ['Prism Accountant', 1, 1, 3, ['harvest', 'shield'], 'Light, itemised.'],
+    ['Frostbite Shard', 2, 3, 2, ['frostbite', 'shield'], 'A splinter of January.'],
+    ['Mirror Census', 2, 2, 4, ['echo', 'growth'], 'It counts reflections. Yours twice.'],
+    ['Refraction Tax', 2, null, null, [], 'Draw 2 cards. Deal 1 to the rival hero.', ['drawTax', 2]],
+    ['Glass Harvester', 4, 4, 5, ['harvest', 'shield'], 'It reaps reflections.'],
+    ['Lighthouse Saint', 5, 4, 8, ['guard', 'bulwark'], 'The light is a promise.'],
+    ['Mirror Census-Taker', 4, 5, 4, ['pierce', 'shield'], 'Which of you is on the list?'],
+    ['Prism Matriarch', 6, 6, 8, ['shield', 'rally'], 'All these colours are her children.'],
+    ['Shatter the Census', 4, null, null, [], 'Destroy a creature with 5 or less health.', ['shatter', 5]],
+    ['Hall of Accounts', 5, null, null, [], 'Summon two 3/3 Mirror Images. Draw a card.', ['mirrorDraw', 3]],
+    ['Frostbite Knight', 4, 4, 5, ['frostbite', 'shield'], 'His shield shows you winter.'],
+    ['Glass Matriarch', 7, 7, 9, ['shield', 'harvest'], 'Transparent, enormous, maternal.'],
+    ['Window Accountant', 6, 5, 9, ['shield', 'echo'], 'The light through it keeps books.'],
+    ['Snuff the Mirrors', 3, null, null, [], 'Snuff 3 lanterns. Gain 5 hero shield.', ['snuffShield', 4]],
+    ['Prism Colossus', 8, 8, 10, ['shield', 'bulwark'], 'A rainbow that stands its ground.'],
+    ['Mirror Tax', 2, null, null, [], 'Deal 2 damage to the rival hero. Draw a card.', ['tax', 2]],
+    ['Empress of Glass', 9, 10, 11, ['shield', 'rally'], 'The hall has a throne. It reflects.'],
+    ['The Glass Audit', 8, null, null, [], 'Deal 3 damage to ALL creatures. Draw 2.', ['audit', 3]],
+    ['First Mirror\'s Heir', 8, 9, 9, ['shield', 'harvest'], 'It showed the second duelist the flare.'],
+    ['First Shard', 1, 2, 1, ['growth', 'shield'], 'The first crack in the dark.'],
+    ['Lighthouse King', 9, 9, 12, ['guard', 'shield'], 'His crown is a lamp room.'],
+    ['The Final Mirror', 9, 10, 12, ['shield', 'bulwark'], 'It shows the last duelist standing.'],
+  ],
+};
+
 export const CARDS = [];
 for (const [suit, list] of Object.entries(RAW)) {
   list.forEach(([name, cost, atk, hp, keywords, text, effect], i) => {
@@ -174,13 +327,25 @@ for (const [suit, list] of Object.entries(RAW)) {
     });
   });
 }
+for (const [suit, list] of Object.entries(RAW2)) {
+  list.forEach(([name, cost, atk, hp, keywords, text, effect], i) => {
+    CARDS.push({
+      id: `${suit}-${20 + i}`,
+      name, suit, cost,
+      type: atk === null ? 'spell' : 'creature',
+      atk, hp, keywords, text,
+      effect: effect ? { kind: effect[0], amount: effect[1] } : null,
+    });
+  });
+}
 export const CARD_BY_ID = Object.fromEntries(CARDS.map((c) => [c.id, c]));
 
-// Tokens summoned by spells and boss openings (not part of the 120-card pool).
+// Tokens summoned by spells and boss openings (not part of the 252-card pool).
 export const TOKENS = {
   boneLantern: { id: 'token-bone', name: 'Bone Lantern', suit: 'bone', cost: 0, type: 'creature', atk: 2, hp: 2, keywords: [], text: 'It glows for the dead.', effect: null },
   mirrorImage: { id: 'token-mirror', name: 'Mirror Image', suit: 'glass', cost: 0, type: 'creature', atk: 3, hp: 3, keywords: ['shield'], text: 'Which one is real?', effect: null },
   bellWarden: { id: 'token-bell', name: 'Bell Warden', suit: 'bone', cost: 0, type: 'creature', atk: 2, hp: 6, keywords: ['guard', 'thorns'], text: 'It was ringing before you arrived.', effect: null },
+  frostWarden: { id: 'token-frost', name: 'Frost Warden', suit: 'tide', cost: 0, type: 'creature', atk: 3, hp: 5, keywords: ['guard', 'frostbite'], text: 'It was freezing before you arrived.', effect: null },
 };
 
 // Starter deck recipe: 24 cards, two copies of a 12-card core across suits.
